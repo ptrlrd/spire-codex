@@ -250,7 +250,13 @@ const NAV_COLUMNS: Record<string, { title: string; labels: string[] }[]> = {
     { title: "Decisions", labels: ["Shops", "Events", "Campfires"] },
     {
       title: "Rankings",
-      labels: ["Leaderboards", "Top Players", "Tier List", "Scoring"],
+      labels: [
+        "Leaderboards",
+        "Top Players",
+        "Competitive",
+        "Tier List",
+        "Scoring",
+      ],
     },
     {
       title: "Runs",
