@@ -2369,6 +2369,12 @@ _lake_overlay_mtime = 0.0
 _lake_overlay_checked = 0.0
 
 
+def lake_overlay_generation() -> float | None:
+    """Mtime of the entity store the in-memory cache was built from, None
+    off the lake path or before the first overlay."""
+    return _lake_overlay_mtime if _USING_MONGO and _lake_overlay_mtime else None
+
+
 def _maybe_overlay_lake_entities() -> None:
     """Overlay the ingest-built lake aggregates onto the snapshot cache:
     the all-bracket fields (picks/wins/by_character/reward metrics/Elos/

@@ -3019,6 +3019,26 @@ def entity_store_with_mtime() -> tuple[float, dict] | None:
         return None
 
 
+def entity_store_disk_mtime() -> float | None:
+    try:
+        return (LAKE_DIR / _ENTITY_STORE_NAME).stat().st_mtime
+    except OSError:
+        return None
+
+
+def entity_cube_disk_sig() -> tuple | None:
+    try:
+        return _file_sig(LAKE_DIR / _ENTITY_CUBE_NAME)
+    except OSError:
+        return None
+
+
+def entity_cube_loaded_sig() -> tuple | None:
+    """Signature of the cube this worker folds from, without loading one."""
+    hit = _compact_cube_cache
+    return hit[0] if hit else None
+
+
 def skip_summary() -> dict | None:
     """The reward-screen SKIP block from the entity store: fitted Elo plus
     screen totals and act buckets. Serves the scores endpoint's opt-in

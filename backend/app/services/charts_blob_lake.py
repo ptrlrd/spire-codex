@@ -335,6 +335,17 @@ def build_charts_blob() -> dict | None:
 _blob_cache: tuple[float, dict] | None = None
 
 
+def disk_mtime() -> float | None:
+    """Mtime of the blob file a worker serves once it has loaded it, read
+    without loading anything."""
+    for name in (_BLOB_NAME, _BLOB_PREV_NAME):
+        try:
+            return (LAKE_DIR / name).stat().st_mtime
+        except OSError:
+            continue
+    return None
+
+
 _blob_lock = threading.Lock()
 _blob_failed: dict[str, tuple[float, float]] = {}
 _BLOB_RETRY_SECONDS = 60.0

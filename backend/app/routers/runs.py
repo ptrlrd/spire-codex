@@ -25,6 +25,7 @@ from ..services.runs_db import (
     submit_run,
 )
 from ..services import cache as app_cache
+from ..services import cache_stamp
 from ..services.run_entity_stats import (
     split_bracket_character,
     UnknownBracket,
@@ -695,13 +696,14 @@ def get_leaderboard(
     # Cloudflare absorb repeat hits; stale-while-revalidate turns expiry into
     # a background refresh instead of a blocking origin round trip.
     response.headers["Cache-Control"] = "public, max-age=60, stale-while-revalidate=300"
-    # Redis layer (60s TTL, matching the refresher cycle): one cluster-wide
-    # copy per filter combination instead of per-worker recomputation. Misses
-    # fall straight through to the existing data paths.
+    # Redis layer: one cluster-wide copy per filter combination. Stored
+    # boards live until they are rebuilt or a run is hidden or deleted (see
+    # leaderboard_cache_stamp); today's daily board keeps a plain 60s TTL.
+    using_mongo = bool(os.environ.get("MONGO_URL", "").strip())
     cache_key = app_cache.leaderboard_key(
         category=category,
         character=character,
-        players=players,
+        players="single" if using_mongo and players == "1" else players,
         game_mode=game_mode,
         today=today,
         page=page,
@@ -710,11 +712,19 @@ def get_leaderboard(
         winrate_min=winrate_min,
         build_id=build_id,
     )
-    cached = app_cache.get_json(cache_key)
+    board_stamp = None
+    if using_mongo and not today:
+        from ..services.runs_db_mongo import leaderboard_cache_stamp
+
+        board_stamp = leaderboard_cache_stamp()
+    cached = cache_stamp.get(cache_key, board_stamp)
     if cached is not None:
         return cached
-    if os.environ.get("MONGO_URL", "").strip():
-        from ..services.runs_db_mongo import leaderboard as _lb_mongo
+    if using_mongo:
+        from ..services.runs_db_mongo import (
+            LEADERBOARD_CACHE_TTL_SECONDS,
+            leaderboard as _lb_mongo,
+        )
 
         result = _lb_mongo(
             category=category,
@@ -728,7 +738,12 @@ def get_leaderboard(
             winrate_min=winrate_min,
             build_id=build_id,
         )
-        app_cache.set_json(cache_key, result, ttl_seconds=60)
+        if board_stamp is None:
+            app_cache.set_json(cache_key, result, ttl_seconds=60)
+        else:
+            cache_stamp.put(
+                cache_key, result, board_stamp, LEADERBOARD_CACHE_TTL_SECONDS
+            )
         return result
 
     from ..services.runs_db import get_conn
@@ -1317,6 +1332,29 @@ def get_entity_metric_history_endpoint(
     }
 
 
+_ENTITY_SCORES_TTL_SECONDS = 30 * 60
+
+
+def _entity_scores_stamp(loaded: bool, folds_cube: bool) -> str | None:
+    """Stamp for a scores payload: the entity store, plus the entity cube
+    for bracket views. The files on disk for a read, what this worker has
+    loaded for a write. None keeps the payload on the plain short TTL."""
+    from ..services import lake_stats, run_entity_stats
+
+    try:
+        if loaded:
+            store = run_entity_stats.lake_overlay_generation()
+            cube = lake_stats.entity_cube_loaded_sig() if folds_cube else ()
+        else:
+            store = lake_stats.entity_store_disk_mtime()
+            cube = lake_stats.entity_cube_disk_sig() if folds_cube else ()
+    except Exception:
+        return None
+    if store is None or cube is None:
+        return None
+    return cache_stamp.release_stamp(f"{store!r}|{cube!r}")
+
+
 @router.get("/scores/{entity_type}", tags=["Runs"])
 @limiter.limit(rate_limit_config.endpoint_limit("runs.get_entity_scores", "60/minute"))
 def get_entity_scores(
@@ -1411,18 +1449,20 @@ def get_entity_scores(
         raise HTTPException(status_code=400, detail=f"unknown bracket: {e}")
     if brk == "all":
         brk = None
-    # Redis layer (5min TTL): hit constantly by tier-list pages and detail
-    # sort columns. Key carries every response-shaping param.
+    # Redis layer: hit constantly by tier-list pages and detail sort columns.
+    # Key carries every response-shaping param.
     cache_key = app_cache.entity_scores_key(
         entity_type,
         act=act,
         character=char,
         bracket=f"{brk or 'all'}|char:{bchar}" if bchar else brk,
     )
-    cached = app_cache.get_json(cache_key)
+    folds_cube = bool(brk or bchar)
+    cached = cache_stamp.get(cache_key, _entity_scores_stamp(False, folds_cube))
     if cached is not None:
         result = cached
     else:
+        built_from = _entity_scores_stamp(True, folds_cube)
         result = get_all_entity_scores(
             entity_type,
             character=char,
@@ -1433,7 +1473,12 @@ def get_entity_scores(
         # While the snapshot is rebuilding (post-deploy), the result is an empty
         # shell; caching it would extend the gap past the rebuild for everyone.
         if snapshot_loaded():
-            app_cache.set_json(cache_key, result, ttl_seconds=5 * 60)
+            if built_from is None:
+                app_cache.set_json(cache_key, result, ttl_seconds=5 * 60)
+            else:
+                cache_stamp.put(
+                    cache_key, result, built_from, _ENTITY_SCORES_TTL_SECONDS
+                )
     # Injected after the cache: the SKIP block is store-cached and all-runs,
     # so it doesn't need (or want) a per-bracket cache slot of its own.
     if include_skip and entity_type == "cards":
@@ -2085,12 +2130,15 @@ def get_community_stats(
     # 0. Redis layer: one cluster-wide copy per filter combo, refreshed on
     # the same cadence as the refresher cycle. Misses fall through to the
     # existing chain unchanged.
+    key_players = players
+    if players == "single" and os.environ.get("MONGO_URL", "").strip():
+        key_players = "1"
     redis_key = app_cache.stats_key(
         character=character,
         win=win,
         ascension=ascension,
         game_mode=game_mode,
-        players=players,
+        players=key_players,
         username=username,
     )
     redis_cached = app_cache.get_json(redis_key)
@@ -2099,7 +2147,10 @@ def get_community_stats(
 
     # 1. Materialized view path
     try:
-        from ..services.runs_db_mongo import read_stats_summary
+        from ..services.runs_db_mongo import (
+            read_stats_summary,
+            stats_summary_is_materialized,
+        )
 
         materialized = read_stats_summary(
             character=character,
@@ -2110,7 +2161,14 @@ def get_community_stats(
             username=username,
         )
         if materialized is not None:
-            app_cache.set_json(redis_key, materialized, ttl_seconds=60)
+            lake_owned = stats_summary_is_materialized(
+                character, win, ascension, game_mode, players, username
+            )
+            app_cache.set_json(
+                redis_key,
+                materialized,
+                ttl_seconds=app_cache.WARM_TTL_SECONDS if lake_owned else 60,
+            )
             return _compact_stats(materialized) if compact else materialized
     except Exception:
         # Not on the Mongo path (SQLite fallback) — keep going.
@@ -2785,6 +2843,23 @@ def get_seed_profile(
     return payload
 
 
+_VECTOR_CACHE_TTL_SECONDS = 6 * 60 * 60
+
+
+def _vector_stamp(loaded: bool) -> str | None:
+    """Stamp for payloads computed from the run vectors: the build on disk
+    for a read, the build this worker has loaded for a write."""
+    from ..services import run_vectors
+
+    try:
+        generation = (
+            run_vectors.loaded_generation() if loaded else run_vectors.disk_generation()
+        )
+    except Exception:
+        return None
+    return cache_stamp.release_stamp(generation)
+
+
 @router.get("/encounter-builds", tags=["Runs"])
 @limiter.limit(
     rate_limit_config.endpoint_limit("runs.get_encounter_builds", "60/minute")
@@ -2796,12 +2871,13 @@ def get_encounter_builds(
     per-archetype death rate at this encounter from the nightly vector build."""
     enc = encounter.strip().upper()
     cache_key = f"encbuilds:{enc}:{lang}"
-    cached = app_cache.get_json(cache_key)
+    cached = cache_stamp.get(cache_key, _vector_stamp(loaded=False))
     if cached is not None:
         response.headers["Cache-Control"] = "public, max-age=600"
         return cached
     from ..services.run_vectors import encounter_builds
 
+    built_from = _vector_stamp(loaded=True)
     try:
         rows = encounter_builds(enc)
     except Exception:
@@ -2845,7 +2921,10 @@ def get_encounter_builds(
         ]
     rows.sort(key=lambda r: -r["death_rate"])
     payload = {"available": True, "encounter": enc, "builds": rows}
-    app_cache.set_json(cache_key, payload, ttl_seconds=1800)
+    if built_from is None:
+        app_cache.set_json(cache_key, payload, ttl_seconds=1800)
+    else:
+        cache_stamp.put(cache_key, payload, built_from, _VECTOR_CACHE_TTL_SECONDS)
     response.headers["Cache-Control"] = "public, max-age=600"
     return payload
 
@@ -2871,12 +2950,13 @@ def get_deck_advisor(
     relic_ids = sorted(r.strip().upper() for r in relics.split(",") if r.strip())
     key_src = f"{char}|{','.join(card_ids)}|{','.join(relic_ids)}|{limit}|{lang}"
     cache_key = "deckadv:" + hashlib.sha1(key_src.encode()).hexdigest()
-    cached = app_cache.get_json(cache_key)
+    cached = cache_stamp.get(cache_key, _vector_stamp(loaded=False))
     if cached is not None:
         response.headers["Cache-Control"] = "public, max-age=300"
         return cached
     from ..services.run_vectors import deck_advisor
 
+    built_from = _vector_stamp(loaded=True)
     try:
         recs = deck_advisor(
             char,
@@ -2907,7 +2987,10 @@ def get_deck_advisor(
         catalog = card_names if r["etype"] == "cards" else relic_names
         r["name"] = catalog.get(r["id"]) or r["id"].replace("_", " ").title()
     payload = {"available": True, "character": char, "items": recs}
-    app_cache.set_json(cache_key, payload, ttl_seconds=600)
+    if built_from is None:
+        app_cache.set_json(cache_key, payload, ttl_seconds=600)
+    else:
+        cache_stamp.put(cache_key, payload, built_from, _VECTOR_CACHE_TTL_SECONDS)
     response.headers["Cache-Control"] = "public, max-age=300"
     return payload
 

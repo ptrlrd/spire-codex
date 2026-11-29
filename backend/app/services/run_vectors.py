@@ -256,6 +256,20 @@ def _load_vocab() -> dict[str, int] | None:
         return _vocab
 
 
+def disk_generation() -> float | None:
+    """Mtime of the vocab file, which a build writes last."""
+    try:
+        return (_vec_dir() / "vocab.json").stat().st_mtime
+    except OSError:
+        return None
+
+
+def loaded_generation() -> float | None:
+    """Mtime of the build this worker answers from. Loading the vocab drops
+    shards and labels left over from an older build."""
+    return _vocab_mtime if _load_vocab() is not None else None
+
+
 def _load_shard(character: str):
     import numpy as np
     from scipy import sparse
