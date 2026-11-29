@@ -6,6 +6,7 @@ import re
 
 from fastapi import APIRouter, HTTPException, Request, Response
 from starlette.concurrency import run_in_threadpool
+from starlette.requests import ClientDisconnect
 
 from ..dependencies import shared_limiter
 from ..services import rate_limit_config
@@ -44,11 +45,16 @@ async def _read_capped(request: Request, cap: int) -> bytes:
         raise HTTPException(status_code=413, detail=f"Replay over {cap // 1024} KB")
     chunks: list[bytes] = []
     total = 0
-    async for chunk in request.stream():
-        total += len(chunk)
-        if total > cap:
-            raise HTTPException(status_code=413, detail=f"Replay over {cap // 1024} KB")
-        chunks.append(chunk)
+    try:
+        async for chunk in request.stream():
+            total += len(chunk)
+            if total > cap:
+                raise HTTPException(
+                    status_code=413, detail=f"Replay over {cap // 1024} KB"
+                )
+            chunks.append(chunk)
+    except ClientDisconnect:
+        raise HTTPException(status_code=499, detail="Client closed the upload")
     return b"".join(chunks)
 
 
