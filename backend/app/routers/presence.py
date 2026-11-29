@@ -907,13 +907,13 @@ def get_active(limit: int = 50, preview: bool = False):
     _require_mongo()
     limit = max(1, min(limit, 100))
     key = f"presence:roster:{limit}:{int(preview)}"
-    cached = app_cache.get_json(key)
-    if isinstance(cached, dict):
-        return cached
+    cached = app_cache.get_raw(key)
+    if cached:
+        return Response(content=cached, media_type="application/json")
     with _roster_lock:
-        cached = app_cache.get_json(key)
-        if isinstance(cached, dict):
-            return cached
+        cached = app_cache.get_raw(key)
+        if cached:
+            return Response(content=cached, media_type="application/json")
         from ..services import presence_db
 
         players = presence_db.active(limit, preview)
