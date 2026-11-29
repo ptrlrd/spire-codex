@@ -4,6 +4,7 @@ import { getGameLocale, getT } from "@/lib/i18n-server";
 import LocalizedCardImage from "@/app/components/LocalizedCardImage";
 import BetaBadge from "@/app/components/BetaBadge";
 import { fetchBetaOnlyIds } from "@/lib/beta-additions.server";
+import Thumb from "@/app/components/Thumb";
 
 // Use ?? not ||, production sets NEXT_PUBLIC_API_URL="" intentionally
 // so URLs resolve same-origin (nginx proxies /static to the backend
@@ -241,7 +242,7 @@ export default async function TierList({
                     </span>
                   )}
                   {ent.image_url ? (
-                    <img
+                    <Thumb
                       src={imageUrl(ent.image_url)}
                       alt={ent.name}
                       className="w-12 h-12 sm:w-14 sm:h-14 object-contain"

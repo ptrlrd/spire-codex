@@ -44,6 +44,7 @@ import {
 } from "../RunPills";
 import { useBetaPrefix } from "@/lib/api/prefix.client";
 import type { TryGameT } from "@/lib/game-i18n";
+import Thumb from "@/app/components/Thumb";
 
 export interface EventInfo extends EventText {
   id: string;
@@ -522,8 +523,7 @@ function OptionRow({
         />
       )}
       {isRelic && (
-        // eslint-disable-next-line @next/next/no-img-element
-        <img
+        <Thumb
           src={imageUrl(
             cat.relics[o.grantsRelic || o.id]?.image_url ||
               `/static/images/relics/${(o.grantsRelic || o.id).toLowerCase()}.png`,
@@ -703,8 +703,7 @@ function DecisionCard({
               key={`r-${id}-${i}`}
               className={`inline-flex items-center gap-2 rounded-md border px-2.5 py-1.5 text-sm ${TAKEN_TONE}`}
             >
-              {/* eslint-disable-next-line @next/next/no-img-element */}
-              <img
+              <Thumb
                 src={imageUrl(
                   cat.relics[id]?.image_url ||
                     `/static/images/relics/${id.toLowerCase()}.png`,
@@ -758,8 +757,7 @@ function StockRow({
         />
       )}
       {kind === "relic" && (
-        // eslint-disable-next-line @next/next/no-img-element
-        <img
+        <Thumb
           src={imageUrl(
             cat.relics[item.id]?.image_url ||
               `/static/images/relics/${item.id.toLowerCase()}.png`,
@@ -930,8 +928,7 @@ function ShopBlock({
                   />
                 )}
                 {l.kind === "relic" && l.id && (
-                  // eslint-disable-next-line @next/next/no-img-element
-                  <img
+                  <Thumb
                     src={imageUrl(
                       cat.relics[l.id]?.image_url ||
                         `/static/images/relics/${l.id.toLowerCase()}.png`,
@@ -1438,8 +1435,7 @@ function CombatBlock({
       <header className="mb-2 flex flex-wrap items-center gap-3">
         <div className="flex -space-x-2">
           {c.enemies.map((e) => (
-            // eslint-disable-next-line @next/next/no-img-element
-            <img
+            <Thumb
               key={`${e.i}-${e.id}`}
               src={imageUrl(
                 cat.monsters[cleanId(e.id)]?.image_url ||

@@ -12,6 +12,7 @@ import type { Card } from "@/lib/api/types";
 import CharacterTag, { characterName } from "@/app/components/CharacterTag";
 import { PlayerBadge } from "@/app/components/SupporterBadge";
 import { replaceQuery } from "@/lib/replace-query";
+import Thumb from "@/app/components/Thumb";
 
 const API = process.env.NEXT_PUBLIC_API_URL ?? "http://localhost:8000";
 const BRACKETS = ["a10_solo", "dread_solo"] as const;
@@ -441,8 +442,7 @@ export default function CompetitiveClient() {
                       key={u.id}
                       className="flex items-center gap-2.5 border-b border-[var(--border-subtle)] px-3 py-1.5 text-sm last:border-0"
                     >
-                      {/* eslint-disable-next-line @next/next/no-img-element */}
-                      <img
+                      <Thumb
                         src={imageUrl(
                           cat[u.id]?.image_url ??
                             `/static/images/${kind}/${u.id.toLowerCase()}.webp`,

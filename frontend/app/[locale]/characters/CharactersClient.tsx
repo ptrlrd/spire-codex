@@ -15,6 +15,7 @@ const API = process.env.NEXT_PUBLIC_API_URL ?? "http://localhost:8000";
 import { imageUrl } from "@/lib/image-url";
 import CardImage from "@/app/components/CardImage";
 import { cardRenderChannel } from "@/lib/card-fallback";
+import Thumb from "@/app/components/Thumb";
 
 function toUpperSnake(s: string): string {
   return s.replace(/([a-z0-9])([A-Z])/g, "$1_$2").toUpperCase();
@@ -236,7 +237,7 @@ export default function CharactersClient({
                       className="relative inline-flex items-center gap-1.5 text-sm px-2 py-0.5 rounded bg-[var(--accent-gold)]/10 text-[var(--accent-gold)] border border-[var(--accent-gold)]/20 cursor-help group/relic"
                     >
                       {relicData?.image_url && (
-                        <img
+                        <Thumb
                           src={imageUrl(relicData.image_url)}
                           alt=""
                           className="w-6 h-6 object-contain flex-shrink-0"
@@ -249,7 +250,7 @@ export default function CharactersClient({
                       {relicData && (
                         <span className="pointer-events-none absolute bottom-full left-1/2 -translate-x-1/2 mb-1.5 w-60 px-2.5 py-2 rounded bg-[var(--bg-primary)] border border-[var(--border-subtle)] text-xs text-[var(--text-secondary)] leading-snug shadow-lg opacity-0 group-hover/relic:opacity-100 transition-opacity z-10 flex gap-2 items-start text-left">
                           {relicData.image_url && (
-                            <img
+                            <Thumb
                               src={imageUrl(relicData.image_url)}
                               alt=""
                               className="w-9 h-9 object-contain flex-shrink-0 mt-0.5"

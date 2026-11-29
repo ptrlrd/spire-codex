@@ -14,6 +14,29 @@ export function imageUrl(path: string | null | undefined): string {
 
 export const CDN_BASE = CDN_URL || "https://cdn.spire-codex.com";
 
+const DEV_THUMB_URL =
+  process.env.NODE_ENV === "production"
+    ? ""
+    : process.env.NEXT_PUBLIC_DEV_THUMB_URL?.replace(/\/$/, "") || "";
+const THUMB_BASE = DEV_THUMB_URL || `${CDN_BASE}/thumbs`;
+const THUMB_KEY =
+  /^((?:beta\/v[^/]+\/)?(?:cards|relics|monsters)\/[^?#]+)\.(?:webp|png)$/i;
+
+/**
+ * 128 px copy of card, relic and monster art for anything drawn at 64 px or
+ * smaller. Every other image comes back as its normal imageUrl.
+ */
+export function thumbUrl(path: string | null | undefined): string {
+  const full = imageUrl(path);
+  if (!full) return "";
+  let key = "";
+  if (full.startsWith(`${CDN_BASE}/`)) key = full.slice(CDN_BASE.length + 1);
+  else if (full.startsWith(`${API}/static/images/`))
+    key = full.slice(API.length + "/static/images/".length);
+  const m = THUMB_KEY.exec(key);
+  return m ? `${THUMB_BASE}/${m[1]}.webp` : full;
+}
+
 /**
  * Languages we have generated full card renders for. The renders are baked
  * PNGs with the card text drawn by the game engine, so each language is a

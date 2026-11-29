@@ -5,6 +5,7 @@ import { useRouter } from "@/i18n/navigation";
 import { useState, useEffect, useRef, useCallback, useMemo } from "react";
 import { buildApiUrl } from "@/lib/fetch-cache";
 import { subtitleLabels } from "@/lib/search-subtitle";
+import Thumb from "@/app/components/Thumb";
 
 const API = process.env.NEXT_PUBLIC_API_URL ?? "http://localhost:8000";
 const RECENT_KEY = "spire-codex:recent-searches";
@@ -483,7 +484,7 @@ export default function GlobalSearch() {
                       onMouseEnter={() => setSelectedIndex(globalIdx)}
                     >
                       {item.thumb ? (
-                        <img
+                        <Thumb
                           src={item.thumb}
                           alt=""
                           className="w-8 h-8 object-contain shrink-0 rounded bg-[var(--bg-primary)]"

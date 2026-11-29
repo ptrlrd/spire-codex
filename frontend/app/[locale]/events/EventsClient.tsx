@@ -13,6 +13,7 @@ import RichDescription from "@/app/components/RichDescription";
 import { useChannel, useBetaPrefix } from "@/lib/api/prefix.client";
 import { imageUrl } from "@/lib/image-url";
 import { replaceQuery } from "@/lib/replace-query";
+import Thumb from "@/app/components/Thumb";
 
 const API = process.env.NEXT_PUBLIC_API_URL ?? "http://localhost:8000";
 
@@ -330,7 +331,7 @@ function EventsClientInner({
                                 title={relic.name}
                                 className="flex h-11 w-11 items-center justify-center rounded-lg hover:bg-[var(--bg-card)] transition-colors"
                               >
-                                <img
+                                <Thumb
                                   src={imageUrl(relic.image_url)}
                                   alt={t("{name} - Slay the Spire 2 Relic", {
                                     name: relic.name,

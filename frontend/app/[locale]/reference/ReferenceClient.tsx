@@ -18,6 +18,7 @@ import RichDescription from "@/app/components/RichDescription";
 import { useChannel, useBetaPrefix } from "@/lib/api/prefix.client";
 import { imageUrl } from "@/lib/image-url";
 import CharacterTag from "@/app/components/CharacterTag";
+import Thumb from "@/app/components/Thumb";
 
 const API = process.env.NEXT_PUBLIC_API_URL ?? "http://localhost:8000";
 
@@ -79,7 +80,7 @@ function Entry({
 
 function EntryArt({ src }: { src: string }) {
   return (
-    <img
+    <Thumb
       src={imageUrl(src)}
       alt=""
       width={36}

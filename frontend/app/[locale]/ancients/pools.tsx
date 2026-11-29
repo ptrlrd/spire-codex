@@ -10,6 +10,7 @@ import {
   type PoolRelic,
 } from "./pool-data";
 import "./ancients.css";
+import Thumb from "@/app/components/Thumb";
 
 function RelicPill({
   relic,
@@ -53,7 +54,7 @@ function RelicPill({
         className="anc-relic-link"
       >
         {info?.image_url && (
-          <img
+          <Thumb
             src={imageUrl(info.image_url)}
             alt={name}
             crossOrigin="anonymous"

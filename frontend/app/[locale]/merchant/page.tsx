@@ -17,6 +17,7 @@ import MerchantToc from "./MerchantToc";
 import "@/app/card-revamp.css";
 import "@/app/meta-extra.css";
 import "@/app/relic-potion-extra.css";
+import Thumb from "@/app/components/Thumb";
 
 const API_INTERNAL =
   process.env.API_INTERNAL_URL ||
@@ -828,7 +829,7 @@ export default async function MerchantPage({ params }: Props) {
                     >
                       <td className="p-3 text-[var(--text-primary)] font-medium">
                         <span className="flex items-center gap-2.5">
-                          <img
+                          <Thumb
                             src={imageUrl(
                               `/static/images/relics/${row.fakeId.toLowerCase()}.webp`,
                             )}

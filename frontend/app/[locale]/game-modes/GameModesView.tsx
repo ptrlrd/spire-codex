@@ -7,6 +7,7 @@ import BetaBadge from "@/app/components/BetaBadge";
 import RichDescription from "@/app/components/RichDescription";
 import { useBetaPrefix } from "@/lib/api/prefix.client";
 import { imageUrl } from "@/lib/image-url";
+import Thumb from "@/app/components/Thumb";
 import {
   modeAnchor,
   type GameModeNamed,
@@ -70,8 +71,7 @@ function Art({
 }) {
   if (!src) return null;
   return (
-    // eslint-disable-next-line @next/next/no-img-element
-    <img
+    <Thumb
       src={imageUrl(src)}
       alt=""
       width={size}

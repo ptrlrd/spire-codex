@@ -10,6 +10,7 @@ import { useAuth } from "./contexts/AuthContext";
 const API = process.env.NEXT_PUBLIC_API_URL ?? "http://localhost:8000";
 import { fullCardUrl, imageUrl } from "@/lib/image-url";
 import { pct } from "@/lib/pct";
+import Thumb from "@/app/components/Thumb";
 import { CHARACTER_ORDER } from "@/lib/character-order";
 import { useBetaAdditions } from "@/lib/use-beta-additions";
 import BetaBadge from "./components/BetaBadge";
@@ -558,7 +559,7 @@ export default function HomeClient({
                 className="btile"
                 style={{ ["--cc"]: s.color } as CSSProperties}
               >
-                <img
+                <Thumb
                   className="bt-art"
                   src={s.art}
                   alt=""

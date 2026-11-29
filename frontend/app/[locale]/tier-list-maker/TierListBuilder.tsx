@@ -39,6 +39,7 @@ import {
   uid,
 } from "./types";
 import type { EntityType, Tier, TierEntity, TierList } from "./types";
+import Thumb from "@/app/components/Thumb";
 
 type Containers = Record<string, string[]>;
 
@@ -819,8 +820,7 @@ export default function TierListBuilder({
         >
           <div className="mb-3 flex items-center gap-3">
             {entityMap.get(commentFor)?.image && (
-              // eslint-disable-next-line @next/next/no-img-element
-              <img
+              <Thumb
                 src={entityMap.get(commentFor)!.image}
                 alt=""
                 className="h-10 w-10 shrink-0 rounded bg-[var(--bg-secondary)] object-contain"

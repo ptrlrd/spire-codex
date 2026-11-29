@@ -7,6 +7,7 @@ import JsonLd from "@/app/components/JsonLd";
 import RichDescription from "@/app/components/RichDescription";
 import { imageUrl } from "@/lib/image-url";
 import { buildBreadcrumbJsonLd, buildCollectionPageJsonLd } from "@/lib/jsonld";
+import Thumb from "@/app/components/Thumb";
 
 // force-dynamic so the page SSRs at runtime instead of getting baked
 // into the Docker image at build time. The build container has no
@@ -244,7 +245,7 @@ export default async function KeywordsPage({ params }: Props) {
                       className={rowClass}
                     >
                       {art ? (
-                        <img
+                        <Thumb
                           crossOrigin="anonymous"
                           src={imageUrl(art)}
                           alt=""

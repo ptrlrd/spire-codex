@@ -38,6 +38,7 @@ import { AncientPools } from "@/app/[locale]/ancients/pools";
 import "../event-page.css";
 import { foldLocked } from "../EventsClient";
 import { SPINE_TEXT } from "@/lib/character-colors";
+import Thumb from "@/app/components/Thumb";
 
 const API = process.env.NEXT_PUBLIC_API_URL ?? "http://localhost:8000";
 
@@ -758,7 +759,7 @@ export default function EventDetail({
                             className="cardlink"
                           >
                             {relic?.image_url && (
-                              <img
+                              <Thumb
                                 className="cardimg xs"
                                 src={imageUrl(relic.image_url)}
                                 alt={t("{name} - Slay the Spire 2 Relic", {

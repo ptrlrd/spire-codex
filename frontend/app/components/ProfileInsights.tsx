@@ -27,6 +27,7 @@ import AscensionHeatmap, {
 import EloTrajectory, { type EloPoint } from "@/app/components/EloTrajectory";
 import CharacterTag from "@/app/components/CharacterTag";
 import { CHARACTER_HEX, textColor } from "@/lib/character-colors";
+import Thumb from "@/app/components/Thumb";
 
 ChartJS.register(
   BarElement,
@@ -564,7 +565,7 @@ function RelicDeltaList({
           >
             <span className="flex-shrink-0 w-9 h-9 rounded bg-[var(--bg-primary)] border border-[var(--border-subtle)] overflow-hidden flex items-center justify-center">
               {info?.image_url ? (
-                <img
+                <Thumb
                   src={imageUrl(info.image_url)}
                   alt={info?.name || d.id}
                   className="w-full h-full object-contain p-0.5"
