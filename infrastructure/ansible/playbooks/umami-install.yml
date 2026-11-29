@@ -1,5 +1,5 @@
 ---
-# One-shot install for self-hosted Umami analytics on the DO box.
+# One-time install for self-hosted Umami analytics on the DO box.
 #
 # Complete the steps below in order. Each runs in seconds; the only
 # wait is at step 5 (you log in to a web UI).

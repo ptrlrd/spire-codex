@@ -1,7 +1,7 @@
 name: spire-codex-lab
 
 # The analytics lab: extraction + DuckDB, fully separate from the prod stack.
-# Nothing here runs continuously — both services are one-shot `compose run`
+# Nothing here runs continuously — both services are single-run `compose run`
 # targets, memory-capped so they can never starve the site.
 #
 #   docker compose -f docker-compose.lab.yml run --rm extract
