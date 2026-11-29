@@ -1450,9 +1450,13 @@ def get_entity_scores(
             # serve the all-runs rating.
             skip_elo = skip.get("elo")
             parsed = _parse_lake_bracket(brk)
-            if parsed and parsed[2] is not None:
+            if parsed and (parsed[1] is not None or parsed[2] is not None):
                 by_bracket = skip.get("elo_by_bracket") or {}
-                skip_elo = by_bracket.get(_SKILL_BRACKET_NAMES[parsed[2]], skip_elo)
+                key = _SKILL_BRACKET_NAMES.get(parsed[2])
+                if f"pl:{parsed[1]}" in by_bracket:
+                    key = f"pl:{parsed[1]}:{key}" if key else f"pl:{parsed[1]}"
+                if key:
+                    skip_elo = by_bracket.get(key, skip_elo)
             offered = skip.get("offered") or 0
             result = dict(result)
             result["SKIP"] = {

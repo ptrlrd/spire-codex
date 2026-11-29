@@ -1307,19 +1307,22 @@ def _ensure_run_tiers(con) -> None:
     _ensure_cells(con, str(LAKE_DIR))
     con.execute(
         "CREATE TABLE IF NOT EXISTS run_tiers AS "
-        "SELECT run_hash, split_part(cell, '|', 3)::INT AS a10, "
+        "SELECT run_hash, split_part(cell, '|', 2)::INT AS pc, "
+        "split_part(cell, '|', 3)::INT AS a10, "
         "split_part(cell, '|', 4)::INT AS band, "
         "split_part(cell, '|', 5) AS ver FROM cells"
     )
 
 
 _PAIR_BUCKETS = 8
+_ELO_PLAYER_COUNTS = (1, 2, 3, 4)
+_ELO_SKILL_FITS = (("a10", 0), ("wr30", 1), ("wr50", 2), ("wr75", 3))
 
 
 def reward_pair_counts_by_tier(
     con=None, table: str = "choice_rows"
-) -> dict[tuple[int, int, str, str], dict[tuple[str, str], int]]:
-    """(a10, band, version, character) -> {(picked, skipped) -> count} over
+) -> dict[tuple[int, int, str, str, int], dict[tuple[str, str], int]]:
+    """(a10, band, version, character, players) -> {(picked, skipped) -> count} over
     screens, mirroring the walk: eligible runs only, CARD-namespaced ids,
     curses/status excluded. Ladder brackets fold cumulatively from the
     cells (a10 = every a10 cell, wr50 = a10 cells with band >= 2), and the
@@ -1346,10 +1349,12 @@ def reward_pair_counts_by_tier(
         # pinned list-aggregate state for every screen at once and OOM'd
         # the 4.5GB cap on the first full-corpus run (2026-09-01); plain
         # count aggregates and hash joins spill, lists don't.
-        tiers: dict[tuple[int, int, str, str], dict[tuple[str, str], int]] = {}
+        tiers: dict[tuple[int, int, str, str, int], dict[tuple[str, str], int]] = {}
 
-        def cell(a10, band, ver, ch):
-            return tiers.setdefault((int(a10), int(band), ver or "", ch or ""), {})
+        def cell(a10, band, ver, ch, pc):
+            return tiers.setdefault(
+                (int(a10), int(band), ver or "", ch or "", int(pc)), {}
+            )
 
         # The pick x pass join is run in hash-bucketed passes on two
         # threads: its grouped result (pairs x tier cells) is tens of
@@ -1360,9 +1365,9 @@ def reward_pair_counts_by_tier(
         con.execute("SET threads=2")
         try:
             for b in range(_PAIR_BUCKETS):
-                for a10, band, ver, ch, w, lo, n in con.execute(
+                for a10, band, ver, ch, pc, w, lo, n in con.execute(
                     f"""
-                    SELECT t.a10, t.band, t.ver, p.ch, p.cid, q.cid, count(*)
+                    SELECT t.a10, t.band, t.ver, p.ch, t.pc, p.cid, q.cid, count(*)
                     FROM {table} p
                     JOIN {table} q
                       ON q.run_hash = p.run_hash AND q.act = p.act
@@ -1370,25 +1375,25 @@ def reward_pair_counts_by_tier(
                     JOIN run_tiers t ON t.run_hash = p.run_hash
                     WHERE p.picked AND NOT q.picked AND p.cid <> q.cid
                       AND hash(p.run_hash) % {_PAIR_BUCKETS} = {b}
-                    GROUP BY 1, 2, 3, 4, 5, 6
+                    GROUP BY 1, 2, 3, 4, 5, 6, 7
                     """
                 ).fetchall():
-                    d = cell(a10, band, ver, ch)
+                    d = cell(a10, band, ver, ch, pc)
                     d[(w, lo)] = d.get((w, lo), 0) + n
         finally:
             con.execute("SET threads=5")
-        for a10, band, ver, ch, cid, n in con.execute(
+        for a10, band, ver, ch, pc, cid, n in con.execute(
             f"""
-            SELECT t.a10, t.band, t.ver, c.ch, c.cid, count(*)
+            SELECT t.a10, t.band, t.ver, c.ch, t.pc, c.cid, count(*)
             FROM {table} c JOIN run_tiers t ON t.run_hash = c.run_hash
             WHERE c.picked
-            GROUP BY 1, 2, 3, 4, 5
+            GROUP BY 1, 2, 3, 4, 5, 6
             """
         ).fetchall():
-            cell(a10, band, ver, ch)[(cid, SKIP_ID)] = n
-        for a10, band, ver, ch, cid, n in con.execute(
+            cell(a10, band, ver, ch, pc)[(cid, SKIP_ID)] = n
+        for a10, band, ver, ch, pc, cid, n in con.execute(
             f"""
-            SELECT t.a10, t.band, t.ver, c.ch, c.cid, count(*)
+            SELECT t.a10, t.band, t.ver, c.ch, t.pc, c.cid, count(*)
             FROM {table} c
             JOIN run_tiers t ON t.run_hash = c.run_hash
             ANTI JOIN (
@@ -1397,10 +1402,10 @@ def reward_pair_counts_by_tier(
             ) ps ON c.run_hash = ps.run_hash AND c.act = ps.act
                 AND c.floor_idx = ps.floor_idx AND c.pidx = ps.pidx
             WHERE NOT c.picked
-            GROUP BY 1, 2, 3, 4, 5
+            GROUP BY 1, 2, 3, 4, 5, 6
             """
         ).fetchall():
-            cell(a10, band, ver, ch)[(SKIP_ID, cid)] = n
+            cell(a10, band, ver, ch, pc)[(SKIP_ID, cid)] = n
         return tiers
     finally:
         if own:
@@ -1408,15 +1413,16 @@ def reward_pair_counts_by_tier(
 
 
 def fold_tier_pairs(
-    tiers: dict[tuple[int, int, str, str], dict[tuple[str, str], int]],
+    tiers: dict[tuple, dict[tuple[str, str], int]],
     a10_only: bool = False,
     min_band: int = 0,
     version: str | None = None,
     character: str | None = None,
+    players: int | None = None,
 ) -> dict[tuple[str, str], int]:
     """Cumulative fold of tiered pair counts: the all-runs pairs with the
-    defaults, a skill-ladder bracket's subset, one game version's, or one
-    character's seats."""
+    defaults, a skill-ladder bracket's subset, one game version's, one
+    character's seats, or one party size's runs (4 means four or more)."""
     out: dict[tuple[str, str], int] = {}
     for key, d in tiers.items():
         a10, band, ver = key[0], key[1], key[2]
@@ -1428,6 +1434,8 @@ def fold_tier_pairs(
         if version is not None and ver != version:
             continue
         if character is not None and ch != character:
+            continue
+        if players is not None and (key[4] if len(key) > 4 else 1) != players:
             continue
         for k, n in d.items():
             out[k] = out.get(k, 0) + n
@@ -1481,10 +1489,40 @@ def skip_screen_counts(con=None, table: str = "choice_rows") -> dict:
 
 
 def upgrade_pair_counts(con=None) -> dict[tuple[str, str], int]:
-    """(upgraded, eligible-but-skipped) -> count over rest-site Smith
-    decisions, replaying _walk_rest_upgrade_choices set-by-set: the eligible
-    pool is the player's upgradeable final-deck cards present by that floor,
-    minus cards already smithed at an earlier decision this run."""
+    """All-runs (upgraded, eligible-but-skipped) pair counts — the tiered
+    extraction summed over every cell."""
+    return fold_upgrade_pairs(upgrade_pair_counts_by_tier(con))
+
+
+def fold_upgrade_pairs(
+    tiers: dict[tuple[int, int, int], dict[tuple[str, str], int]],
+    a10_only: bool = False,
+    min_band: int = 0,
+    players: int | None = None,
+) -> dict[tuple[str, str], int]:
+    """Fold of tiered upgrade pair counts: every cell with the defaults, a
+    skill-ladder bracket's subset, or one party size's runs."""
+    out: dict[tuple[str, str], int] = {}
+    for (a10, band, pc), d in tiers.items():
+        if a10_only and a10 != 1:
+            continue
+        if band < min_band:
+            continue
+        if players is not None and pc != players:
+            continue
+        for k, n in d.items():
+            out[k] = out.get(k, 0) + n
+    return out
+
+
+def upgrade_pair_counts_by_tier(
+    con=None,
+) -> dict[tuple[int, int, int], dict[tuple[str, str], int]]:
+    """(a10, band, players) -> {(upgraded, eligible-but-skipped) -> count}
+    over rest-site Smith decisions, replaying _walk_rest_upgrade_choices
+    set-by-set: the eligible pool is the player's upgradeable final-deck
+    cards present by that floor, minus cards already smithed at an earlier
+    decision this run."""
     from . import run_entity_stats as res
 
     upgradeable = res._upgradeable_card_ids()
@@ -1493,6 +1531,7 @@ def upgrade_pair_counts(con=None) -> dict[tuple[str, str], int]:
         con = _connect(build=True)
     try:
         con.execute(_eligible_sql(LAKE_DIR))
+        _ensure_run_tiers(con)
         _ids_temp_table(con, "upg_ids", upgradeable)
         upg_filter = "IN (SELECT cid FROM upg_ids)" if upgradeable else "IS NOT NULL"
         con.execute(
@@ -1557,15 +1596,19 @@ def upgrade_pair_counts(con=None) -> dict[tuple[str, str], int]:
               WHERE dm.fa <= ev.gfloor
                 AND (dm.fu IS NULL OR dm.fu > ev.gfloor)
             )
-            SELECT w.card, l.card, count(*)
+            SELECT t.a10, t.band, t.pc, w.card, l.card, count(*)
             FROM winners w
             JOIN losers l ON w.run_hash = l.run_hash AND w.pidx = l.pidx
               AND w.gfloor = l.gfloor
+            JOIN run_tiers t ON t.run_hash = w.run_hash
             WHERE w.card <> l.card
-            GROUP BY 1, 2
+            GROUP BY 1, 2, 3, 4, 5
             """
         ).fetchall()
-        return {(w, lo): n for w, lo, n in rows}
+        tiers: dict[tuple[int, int, int], dict[tuple[str, str], int]] = {}
+        for a10, band, pc, w, lo, n in rows:
+            tiers.setdefault((int(a10), int(band), int(pc)), {})[(w, lo)] = n
+        return tiers
     finally:
         try:
             con.execute("DROP TABLE IF EXISTS upg_winners")
@@ -1878,12 +1921,7 @@ def build_entity_store() -> dict | None:
         # iterations. Thin entries drop out per bracket (the min-games
         # floor), which serving reads as "no Elo in that slice".
         skip_by_bracket: dict[str, float | None] = {}
-        for name, min_band in (
-            ("a10", 0),
-            ("wr30", 1),
-            ("wr50", 2),
-            ("wr75", 3),
-        ):
+        for name, min_band in _ELO_SKILL_FITS:
             be, _p = res._compute_codex_elo(
                 fold_tier_pairs(tiers, a10_only=True, min_band=min_band),
                 warm=strengths,
@@ -1910,6 +1948,40 @@ def build_entity_store() -> dict | None:
                 bch.pop(SKIP_ID, None)
                 if bch:
                     bracket_elo[f"{prefix}char:{ch}{suffix}"] = bch
+        for pc in _ELO_PLAYER_COUNTS:
+            pkey = f"{prefix}pl:{pc}"
+            bp, pstr = res._compute_codex_elo(
+                fold_tier_pairs(tiers, players=pc), warm=strengths
+            )
+            skip_by_bracket[f"pl:{pc}"] = bp.pop(SKIP_ID, None)
+            bracket_elo[pkey] = bp
+            for name, min_band in _ELO_SKILL_FITS:
+                bs, _ps = res._compute_codex_elo(
+                    fold_tier_pairs(
+                        tiers, players=pc, a10_only=True, min_band=min_band
+                    ),
+                    warm=pstr or strengths,
+                )
+                skip_by_bracket[f"pl:{pc}:{name}"] = bs.pop(SKIP_ID, None)
+                if bs:
+                    bracket_elo[f"{pkey}:{name}"] = bs
+            for ver in cube_versions():
+                bv, _pv = res._compute_codex_elo(
+                    fold_tier_pairs(tiers, players=pc, version=ver),
+                    warm=pstr or strengths,
+                )
+                bv.pop(SKIP_ID, None)
+                if bv:
+                    bracket_elo[f"{pkey}:ver:{ver}"] = bv
+            for ch in sorted(present & official_chars if official_chars else present):
+                for suffix, kw in (("", {}), (":a10", {"a10_only": True})):
+                    pairs = fold_tier_pairs(tiers, players=pc, character=ch, **kw)
+                    if not pairs:
+                        continue
+                    bch, _pc = res._compute_codex_elo(pairs, warm=pstr or strengths)
+                    bch.pop(SKIP_ID, None)
+                    if bch:
+                        bracket_elo[f"{pkey}:char:{ch}{suffix}"] = bch
         if skip_block is not None:
             skip_block["elo"] = elo.get(SKIP_ID)
             skip_block["elo_by_bracket"] = skip_by_bracket
@@ -1924,7 +1996,7 @@ def build_entity_store() -> dict | None:
         for key, val in prior["bracket"].items():
             family = key.split(":", 1)[0] if ":" in key else ""
             if (prefix and key.startswith(prefix)) or (
-                not prefix and family in ("", "ver")
+                not prefix and family in ("", "ver", "char", "pl")
             ):
                 bracket_elo[key] = val
 
@@ -1973,15 +2045,33 @@ def build_entity_store() -> dict | None:
             pass
         ccon.close()
     try:
+        upg_tiers = upgrade_pair_counts_by_tier()
         upgrade_elo, upg_p = res._compute_codex_elo(
-            upgrade_pair_counts(), warm=prior_strengths.get("upgrade")
+            fold_upgrade_pairs(upg_tiers), warm=prior_strengths.get("upgrade")
         )
         strengths_out["upgrade"] = {k: round(v, 5) for k, v in upg_p.items()}
         for eid, elo in upgrade_elo.items():
             upg = entities["cards"].get(eid, {}).get("upg")
             if upg is not None:
                 upg["elo"] = elo
+        for pc in _ELO_PLAYER_COUNTS:
+            bu, pu = res._compute_codex_elo(
+                fold_upgrade_pairs(upg_tiers, players=pc), warm=upg_p
+            )
+            bracket_elo[f"upg:pl:{pc}"] = bu
+            for name, min_band in _ELO_SKILL_FITS:
+                bs, _ps = res._compute_codex_elo(
+                    fold_upgrade_pairs(
+                        upg_tiers, players=pc, a10_only=True, min_band=min_band
+                    ),
+                    warm=pu or upg_p,
+                )
+                if bs:
+                    bracket_elo[f"upg:pl:{pc}:{name}"] = bs
     except Exception:
+        for key, val in prior["bracket"].items():
+            if key.startswith("upg:"):
+                bracket_elo[key] = val
         if prior_strengths.get("upgrade"):
             strengths_out["upgrade"] = prior_strengths["upgrade"]
         for eid, elo in prior["upg"].items():
@@ -2948,10 +3038,13 @@ def bracket_elo_for(
 ) -> dict | None:
     """Per-bracket Elo map for a lake bracket: the skill component's fit
     when the bracket has one (a10/wr30/wr50/wr75, alone or composite),
-    else the game version's fit for version brackets. None otherwise —
-    callers then fall back to the all-runs Elo. An entity absent from a
-    returned map is below the head-to-head floor in that slice. Card maps
-    sit under the bare bracket key, relic maps under "relics:<key>"."""
+    else the game version's fit for version brackets. A player-count part
+    reads that party size's own fits (alone, with a skill part, a version
+    or a character) once the store carries them; "upg" maps hold the
+    upgrade Elo of player-count brackets. None otherwise — callers then
+    fall back to the all-runs Elo. An entity absent from a returned map is
+    below the head-to-head floor in that slice. Card maps sit under the
+    bare bracket key, relic maps under "relics:<key>"."""
     parsed = _parse_lake_bracket(bracket)
     if not parsed:
         return None
@@ -2960,16 +3053,22 @@ def bracket_elo_for(
         return None
     bmap = hit[1].get("bracket_elo") or {}
     prefix = "" if entity_type == "cards" else f"{entity_type}:"
-    _mode, _player, skill, version = parsed
+    _mode, player, skill, version = parsed
+    base, miss = prefix, None
+    if player is not None and f"{prefix}pl:{player}" in bmap:
+        base, miss = f"{prefix}pl:{player}:", {}
     if character:
         ch = character.upper()
         if skill is not None:
-            a10 = bmap.get(f"{prefix}char:{ch}:a10")
+            a10 = bmap.get(f"{base}char:{ch}:a10")
             if a10:
                 return a10
-        return bmap.get(f"{prefix}char:{ch}") or None
+        return bmap.get(f"{base}char:{ch}") or miss
     if skill is not None:
-        return bmap.get(f"{prefix}{_SKILL_BRACKET_NAMES[skill]}") or None
+        return bmap.get(f"{base}{_SKILL_BRACKET_NAMES[skill]}") or miss
+    if miss is not None:
+        own = bmap[f"{prefix}pl:{player}"]
+        return (version and bmap.get(f"{base}ver:{version}")) or own
     if version is not None:
         return bmap.get(f"{prefix}ver:{version}") or None
     return None

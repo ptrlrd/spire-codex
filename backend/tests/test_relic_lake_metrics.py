@@ -716,14 +716,24 @@ def test_store_fits_one_elo_per_character(lake, monkeypatch):
         lambda: (1.0, {"bracket_elo": store["bracket_elo"]}),
     )
     assert (
-        lake_stats.bracket_elo_for("solo", "relics", "IRONCLAD")
+        lake_stats.bracket_elo_for("standard", "relics", "IRONCLAD")
         is store["bracket_elo"]["relics:char:IRONCLAD"]
     )
     assert (
-        lake_stats.bracket_elo_for("solo:a10", "relics", "ironclad")
+        lake_stats.bracket_elo_for("a10", "relics", "ironclad")
         is store["bracket_elo"]["relics:char:IRONCLAD:a10"]
     )
-    assert lake_stats.bracket_elo_for("solo", "relics", "SILENT") is None
+    assert lake_stats.bracket_elo_for("standard", "relics", "SILENT") is None
+    assert (
+        lake_stats.bracket_elo_for("solo", "relics", "IRONCLAD")
+        is store["bracket_elo"]["relics:pl:1:char:IRONCLAD"]
+    )
+    assert (
+        lake_stats.bracket_elo_for("solo:a10", "relics", "ironclad")
+        is store["bracket_elo"]["relics:pl:1:char:IRONCLAD:a10"]
+    )
+    assert lake_stats.bracket_elo_for("solo", "relics", "SILENT") == {}
+    assert lake_stats.bracket_elo_for("2p", "relics", "IRONCLAD") == {}
 
 
 def test_character_scoped_table_has_its_own_elo_and_offers(lake, monkeypatch):
