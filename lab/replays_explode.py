@@ -401,6 +401,30 @@ def _capped(seq, cap: int, what: str):
     return seq
 
 
+# replay_version 10 co-op journals also describe the teammate (the mod's
+# docs/replay-journal-v10.md). The tables hold the uploader's own run, so in a
+# co-op journal the teammate-only kinds are skipped, and so are the teammate's
+# decision, outcome, opening draw order, arrow and Crystal Sphere rows. Solo
+# journals are not filtered: v10 also writes mine:false when the player could
+# not be read.
+TEAMMATE_KINDS = frozenset({"peer_deck", "peer_shop", "peer_msg"})
+TEAMMATE_ROWS = frozenset(
+    {
+        "decision",
+        "outcome",
+        "draw_order",
+        "arrow",
+        "sphere_dig",
+        "sphere_reveal",
+        "sphere_end",
+    }
+)
+
+
+def _teammate_row(t: str, d: dict) -> bool:
+    return t in TEAMMATE_KINDS or (d.get("mine") is False and t in TEAMMATE_ROWS)
+
+
 def parse_replay(gz: bytes, meta: dict, batch_id: str) -> dict[str, list[dict]]:
     """One replay's gzip into rows per table. Pure: no I/O, no Mongo."""
     run_hash = meta["_id"]
@@ -414,6 +438,7 @@ def parse_replay(gz: bytes, meta: dict, batch_id: str) -> dict[str, list[dict]]:
     }
     rows: dict[str, list[dict]] = defaultdict(list)
     header = None
+    coop = None
     decisions: dict[int, dict] = {}
     options: dict[tuple, list[dict]] = {}
     generations: dict[int, list[int]] = defaultdict(list)
@@ -488,6 +513,10 @@ def parse_replay(gz: bytes, meta: dict, batch_id: str) -> dict[str, list[dict]]:
             for card in d.get("starting_deck") or []:
                 if isinstance(card, dict) and _int(card.get("c")) is not None:
                     touch(_int(card.get("c")), card.get("id"), d, "start")
+            continue
+        if coop is None:
+            coop = (_int((header or {}).get("player_count")) or 1) > 1
+        if coop and _teammate_row(t, d):
             continue
         if t == "decision":
             did = _decision(d.get("decision_id"))

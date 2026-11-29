@@ -11,7 +11,7 @@
 
 import type { Coord, MapEdge, MapNode } from "@/app/[locale]/live/live-shared";
 import { displayName } from "./display-name";
-import { isTeammateRow } from "./replay-coop";
+import { teammateFilter } from "./replay-coop";
 
 type Raw = Record<string, unknown>;
 
@@ -1171,12 +1171,13 @@ export function parseReplayLines(text: string): {
     .map((l) => l.trim())
     .filter(Boolean);
   let malformed = 0;
+  const isTeammate = teammateFilter();
   raws.forEach((line, i) => {
     try {
       const obj: unknown = JSON.parse(line);
       if (!obj || typeof obj !== "object" || Array.isArray(obj))
         throw new Error("not a record");
-      if (isTeammateRow(obj as Raw)) return;
+      if (isTeammate(obj as Raw)) return;
       let typed = narrow(obj as Raw);
       if (!typed && isRecoveryMarker(obj as Raw)) {
         const after = narrow({

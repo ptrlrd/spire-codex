@@ -22,7 +22,7 @@ import type {
   MapNode,
 } from "@/app/[locale]/live/live-shared";
 
-import { isTeammateRow } from "./replay-coop";
+import { teammateFilter } from "./replay-coop";
 
 type Raw = Record<string, unknown>;
 
@@ -183,6 +183,7 @@ export function buildScene(text: string): {
   maps: Record<number, SceneMap>;
 } {
   const lines: Raw[] = [];
+  const isTeammate = teammateFilter();
   for (const row of text.split("\n")) {
     if (!row.trim()) continue;
     try {
@@ -191,7 +192,7 @@ export function buildScene(text: string): {
         v &&
         typeof v === "object" &&
         !Array.isArray(v) &&
-        !isTeammateRow(v as Raw)
+        !isTeammate(v as Raw)
       )
         lines.push(v as Raw);
     } catch {
@@ -899,6 +900,9 @@ export function buildScene(text: string): {
       case "death": {
         if (num(d.tgt_cid) === undefined && isPlayer(d.tgt)) {
           if (d.killed_by === "RUN_MANAGER") break;
+          // a co-op teammate's death, or the kills that follow a won run
+          // (v10 `cause: "run_won"`), are not the uploader dying
+          if (d.tgt_mine === false || d.cause === "run_won") break;
           dead = true;
           killer = str(d.killed_by);
           detail({ k: "death", dst: "player" });
