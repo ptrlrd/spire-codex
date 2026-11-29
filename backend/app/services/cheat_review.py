@@ -446,6 +446,7 @@ def _with_seats(coll, hashes: list[str]) -> list[dict]:
 
 
 def _apply_hidden(coll, docs: list[dict], hidden: bool, reason: str | None) -> list:
+    from . import player_stats_cache
     from .runs_db_mongo import (
         bump_stats_counters,
         drop_moderation_tombstones,
@@ -467,6 +468,7 @@ def _apply_hidden(coll, docs: list[dict], hidden: bool, reason: str | None) -> l
         if not doc.get("deleted_at"):
             bump_stats_counters(doc, -1 if hidden else 1)
     evict_run_pages([str(i) for i in ids])
+    player_stats_cache.forget_owners(changed)
     if not hidden:
         drop_moderation_tombstones([str(i) for i in ids])
     return ids

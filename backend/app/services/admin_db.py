@@ -147,11 +147,12 @@ def delete_run(run_hash: str, runs_dir: Path) -> dict[str, Any]:
         # Single-player runs key on _id (= run hash) with no run_hash field;
         # multiplayer runs share a run_hash field. Match either so the doc is
         # actually removed, not just the blob file.
-        deleted_docs = (
-            _db()["runs"]
-            .delete_many({"$or": [{"_id": run_hash}, {"run_hash": run_hash}]})
-            .deleted_count
-        )
+        match = {"$or": [{"_id": run_hash}, {"run_hash": run_hash}]}
+        owners = list(_db()["runs"].find(match, {"user_id": 1, "steam_id": 1}))
+        deleted_docs = _db()["runs"].delete_many(match).deleted_count
+        from . import player_stats_cache
+
+        player_stats_cache.forget_owners(owners)
         # Blob docs key on _id == run_hash. Without this the shared-run
         # endpoint's Mongo fallback resurrects moderation-deleted runs.
         blob_deleted = _db()["run_blobs"].delete_one({"_id": run_hash}).deleted_count

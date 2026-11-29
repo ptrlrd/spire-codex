@@ -814,6 +814,13 @@ def _bust_run_cache(hashes) -> None:
         pass
 
 
+def _forget_player_stats(*user_ids) -> None:
+    from . import player_stats_cache
+
+    for uid in user_ids:
+        player_stats_cache.forget(user_id=uid)
+
+
 def _attach_run_counts(users: list[dict]) -> None:
     oids = []
     for u in users:
@@ -970,6 +977,7 @@ def admin_delete_user(user_id: str) -> dict:
         unlinked = res.modified_count
     except Exception:
         pass
+    _forget_player_stats(oid)
     coll.delete_one({"_id": oid})
     return {"success": True, "runs_unlinked": unlinked}
 
@@ -1024,6 +1032,7 @@ def admin_merge_users(source_id: str, target_id: str) -> dict:
 
     coll.delete_one({"_id": s_oid})
     _bust_run_cache(moved_hashes)
+    _forget_player_stats(s_oid, t_oid)
 
     if copy_fields:
         copy_fields["updated_at"] = datetime.now(timezone.utc)

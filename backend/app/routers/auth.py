@@ -982,5 +982,8 @@ def _try_claim_run(run_hash: str, user: dict) -> None:
         )
 
         forget_shared_run(run_hash)
+        from ..services import player_stats_cache
+
+        player_stats_cache.forget(user_id=user["_id"], steam_id=user_sid)
     except Exception:
         pass

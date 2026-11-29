@@ -28,9 +28,13 @@ from datetime import datetime, timezone
 from functools import lru_cache
 from typing import Any
 
+from . import cache as app_cache
+
 logger = logging.getLogger("spire-codex")
 
 DRAFT_RECS_COLLECTION_NAME = "draft_recs"
+_BASE_CACHE_KEY = "draft_recs:base"
+_BASE_CACHE_TTL_SECONDS = 600
 
 # Minimum offers(A,B) before a recommendation is reported — kills thin-sample
 # noise (conditioning already handles rarity, but rare x rare is still sparse).
@@ -198,6 +202,7 @@ def store_recs(result: dict[str, Any]) -> int:
     if result["docs"]:
         coll.insert_many(result["docs"], ordered=False)
     coll.replace_one({"_id": "__base__"}, result["base"], upsert=True)
+    app_cache.delete(_BASE_CACHE_KEY)
     coll.replace_one(
         {"_id": "__meta__"},
         {
@@ -293,7 +298,11 @@ def score_offer(
     offered_up = [o.upper() for o in offered]
     offered_set = set(offered_up)
 
-    base = (coll.find_one({"_id": "__base__"}) or {}).get("pref_base", {})
+    base = app_cache.get_json(_BASE_CACHE_KEY)
+    if not isinstance(base, dict):
+        base = (coll.find_one({"_id": "__base__"}) or {}).get("pref_base", {})
+        if base:
+            app_cache.set_json(_BASE_CACHE_KEY, base, _BASE_CACHE_TTL_SECONDS)
     scores = {a: base.get(a, 0.0) for a in offered_up}
     reasons: dict[str, list] = {a: [] for a in offered_up}
 
