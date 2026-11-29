@@ -504,8 +504,10 @@ def test_presence_count_is_cached_and_publicly_cacheable(mongo_env, monkeypatch)
     assert len(calls) == 1
 
 
-def test_presence_roster_stays_uncached(mongo_env, monkeypatch):
+def test_presence_roster_is_cached_for_seconds_only(mongo_env, monkeypatch):
     monkeypatch.setattr(presence_db, "active", lambda limit, preview=False: [])
     r = client.get("/api/presence/active")
     assert r.json() == {"count": 0, "players": []}
-    assert r.headers["cache-control"] == "no-store"
+    assert r.headers["cache-control"] == "public, max-age=5"
+    other = client.get("/api/presence/76561198000000000")
+    assert other.headers.get("cache-control") != "public, max-age=5"

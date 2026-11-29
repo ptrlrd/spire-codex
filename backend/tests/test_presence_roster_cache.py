@@ -25,9 +25,11 @@ def test_roster_is_served_from_cache(monkeypatch):
     monkeypatch.setattr(presence_db, "active", active)
     first = presence.get_active(limit=500)
     second = presence.get_active(limit=100)
-    assert first == {"count": 1, "players": [{"steam_id": "1", "total_floor": 3}]}
+    roster = {"count": 1, "players": [{"steam_id": "1", "total_floor": 3}]}
+    assert json.loads(first.body) == json.loads(second.body) == roster
     assert second.media_type == "application/json"
-    assert json.loads(second.body) == first
+    assert first.headers["cache-control"] == "public, max-age=5"
+    assert second.headers["cache-control"] == "public, max-age=5"
     assert calls == [(100, False)]
     presence.get_active(limit=100, preview=True)
     assert calls == [(100, False), (100, True)]
