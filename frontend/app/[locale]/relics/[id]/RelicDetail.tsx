@@ -201,7 +201,7 @@ export default function RelicDetail({
         {
           "--spine": "var(--accent-gold)",
           ...(renderSrc
-            ? { "--entity-bg": `url("${imageUrl(renderSrc)}?bg")` }
+            ? { "--entity-bg": `url("${imageUrl(renderSrc)}")` }
             : {}),
         } as CSSProperties
       }

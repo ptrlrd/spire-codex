@@ -424,7 +424,7 @@ export default async function MerchantPage({ params }: Props) {
       style={
         {
           "--spine": "var(--accent-gold)",
-          "--entity-bg": `url("${imageUrl("/static/images/misc/merchant.webp")}?bg")`,
+          "--entity-bg": `url("${imageUrl("/static/images/misc/merchant.webp")}")`,
         } as CSSProperties
       }
     >

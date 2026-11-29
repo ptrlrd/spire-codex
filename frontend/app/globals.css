@@ -518,6 +518,10 @@ body::before {
   }
 }
 
+.site-main:has(template[id^="B:"], [data-page-pending]) {
+  min-height: 100vh;
+}
+
 /* Entity detail pages swap the global menu art for the entity's own artwork,
    passed in as --entity-bg on the .card-rvmp root. When present it replaces the
    global background (hidden below) rather than stacking on top of it. */

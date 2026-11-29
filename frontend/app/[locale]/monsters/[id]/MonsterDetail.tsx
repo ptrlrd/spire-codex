@@ -674,9 +674,7 @@ export default function MonsterDetail({
       style={
         {
           "--spine": spineColor,
-          ...(heroSrc
-            ? { "--entity-bg": `url("${imageUrl(heroSrc)}?bg")` }
-            : {}),
+          ...(heroSrc ? { "--entity-bg": `url("${imageUrl(heroSrc)}")` } : {}),
         } as CSSProperties
       }
     >

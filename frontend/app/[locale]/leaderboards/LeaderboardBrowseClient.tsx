@@ -567,7 +567,10 @@ export default function LeaderboardBrowseClient() {
           {lb.error ? (
             <LoadFailed onRetry={lb.retry} />
           ) : lb.loading ? (
-            <p className="text-center py-8 text-[var(--text-muted)]">
+            <p
+              data-page-pending
+              className="text-center py-8 text-[var(--text-muted)]"
+            >
               {t("Loading...")}
             </p>
           ) : lbEntries.length === 0 ? (
@@ -779,7 +782,10 @@ export default function LeaderboardBrowseClient() {
           {browse.error ? (
             <LoadFailed onRetry={browse.retry} />
           ) : browse.loading && !browse.data ? (
-            <p className="text-center py-8 text-[var(--text-muted)]">
+            <p
+              data-page-pending
+              className="text-center py-8 text-[var(--text-muted)]"
+            >
               {t("Loading...")}
             </p>
           ) : runList.length === 0 ? (

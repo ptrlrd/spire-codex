@@ -177,7 +177,7 @@ export default function AncientsClient({
       style={
         {
           "--spine": "var(--accent-gold)",
-          "--entity-bg": `url("${portrait}?bg")`,
+          "--entity-bg": `url("${portrait}")`,
         } as CSSProperties
       }
     >

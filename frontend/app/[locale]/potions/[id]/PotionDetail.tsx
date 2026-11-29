@@ -167,7 +167,7 @@ export default function PotionDetail({
         {
           "--spine": "var(--accent-gold)",
           ...(potion.image_url
-            ? { "--entity-bg": `url("${imageUrl(potion.image_url)}?bg")` }
+            ? { "--entity-bg": `url("${imageUrl(potion.image_url)}")` }
             : {}),
         } as CSSProperties
       }
