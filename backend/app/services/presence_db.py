@@ -14,6 +14,11 @@ of a player is newer, and a player's first Redis beat picks up their Mongo
 entry, so a deploy or a Redis blip does not drop anyone from the roster or
 lose their map.
 
+The act map is the one thing the mod sends only when it changes, so it and
+the session start are also saved to a small Mongo "presence_keepsakes"
+collection whenever a map arrives. A player whose Redis entry is gone (Redis
+restarted, or they paused past the TTL) gets both back on their next beat.
+
 Entry shape (one per live player, "_id" is the steam id):
 
     {
@@ -45,6 +50,7 @@ from . import cache as app_cache
 
 PRESENCE_TTL_SECONDS = 90
 PRESENCE_HANDOFF_SECONDS = PRESENCE_TTL_SECONDS * 2
+KEEPSAKE_TTL_SECONDS = 12 * 3600
 
 _INDEX_KEY = "presence:index"
 _UNAVAILABLE = object()
@@ -61,6 +67,7 @@ CREDIT_CAP_SECONDS = 150
 _coll = None  # lazy — set by _presence_coll
 _totals_coll = None  # lazy — set by _live_totals_coll
 _meta_coll = None  # lazy — set by _live_meta_coll
+_keep_coll = None
 
 
 def _presence_coll():
@@ -73,6 +80,17 @@ def _presence_coll():
         coll.create_index("updated_at", expireAfterSeconds=PRESENCE_TTL_SECONDS)
         _coll = coll
     return _coll
+
+
+def _keepsake_coll():
+    global _keep_coll
+    if _keep_coll is None:
+        from .runs_db_mongo import get_database
+
+        coll = get_database().presence_keepsakes
+        coll.create_index("updated_at", expireAfterSeconds=KEEPSAKE_TTL_SECONDS)
+        _keep_coll = coll
+    return _keep_coll
 
 
 def _live_totals_coll():
@@ -240,12 +258,46 @@ def _redis_heartbeat(
     pipe.zremrangebyscore(_INDEX_KEY, "-inf", f"({_cutoff(now).timestamp()}")
     pipe.expire(_INDEX_KEY, PRESENCE_HANDOFF_SECONDS)
     created = bool(pipe.execute()[0])
+    if "map" in fields:
+        _save_keepsake(steam_id, fields["map"], created, now)
+    elif created:
+        _restore_keepsake(client, steam_id)
     if created and _mongo_may_hold_live():
         try:
             created = not _adopt_mongo_doc(client, steam_id, unset or [], now)
         except Exception:
             pass
     return created
+
+
+def _save_keepsake(steam_id: str, game_map, new_session: bool, now: datetime) -> None:
+    update: dict[str, Any] = {"$set": {"map": game_map, "updated_at": now}}
+    if new_session:
+        update["$set"]["started_at"] = now
+    else:
+        update["$setOnInsert"] = {"started_at": now}
+    try:
+        _keepsake_coll().update_one({"_id": steam_id}, update, upsert=True)
+    except Exception:
+        pass
+
+
+def _restore_keepsake(client, steam_id: str) -> None:
+    try:
+        kept = _keepsake_coll().find_one({"_id": steam_id})
+        if not kept:
+            return
+        pipe = client.pipeline(transaction=True)
+        if kept.get("map") is not None:
+            pipe.hsetnx(_doc_key(steam_id), "map", json.dumps(kept["map"], default=str))
+        started = kept.get("started_at")
+        if isinstance(started, datetime):
+            pipe.hset(
+                _doc_key(steam_id), "started_at", json.dumps(_utc(started).isoformat())
+            )
+        pipe.execute()
+    except Exception:
+        cache_errors.labels(namespace="presence", operation="keepsake").inc()
 
 
 def _adopt_mongo_doc(client, steam_id: str, unset: list[str], now: datetime) -> bool:
@@ -391,6 +443,10 @@ def _redis_end(client, steam_id: str) -> None:
 
 def end(steam_id: str) -> None:
     done = _on_redis("end", _redis_end, steam_id)
+    try:
+        _keepsake_coll().delete_one({"_id": steam_id})
+    except Exception:
+        pass
     if done is _UNAVAILABLE or _mongo_may_hold_live():
         _presence_coll().delete_one({"_id": steam_id})
 

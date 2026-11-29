@@ -175,13 +175,14 @@ class FakeMongo:
 
 @pytest.fixture
 def stores(monkeypatch):
-    redis, mongo, peaks = FakeRedis(), FakeMongo(), []
+    redis, mongo, keeps, peaks = FakeRedis(), FakeMongo(), FakeMongo(), []
     monkeypatch.setattr(presence_db.app_cache, "raw_client", lambda: redis)
     monkeypatch.setattr(presence_db, "_presence_coll", lambda: mongo)
+    monkeypatch.setattr(presence_db, "_keepsake_coll", lambda: keeps)
     monkeypatch.setattr(presence_db, "_credit_live_time", lambda *a: None)
     monkeypatch.setattr(presence_db, "note_peak", lambda now=None: peaks.append(now))
     monkeypatch.setattr(presence_db, "_mongo_live_until", 0.0)
-    return SimpleNamespace(redis=redis, mongo=mongo, peaks=peaks)
+    return SimpleNamespace(redis=redis, mongo=mongo, keeps=keeps, peaks=peaks)
 
 
 def _handoff(monkeypatch):
@@ -416,3 +417,55 @@ def test_peak_counts_live_players_from_redis(stores, monkeypatch):
     presence_db.heartbeat("2", {"total_floor": 1})
     presence_db.heartbeat("2", {"total_floor": 2})
     assert presence_db.peak_concurrent()["value"] == 2
+
+
+def _wipe(redis):
+    for store in (redis.hashes, redis.lists, redis.zsets):
+        store.clear()
+
+
+def test_map_and_session_start_survive_losing_redis(stores):
+    presence_db.heartbeat("7", {"total_floor": 3, "map": {"act": 1}})
+    started = presence_db.get("7")["started_at"]
+    presence_db.heartbeat("7", {"total_floor": 4})
+    assert stores.keeps.calls == 1
+    _wipe(stores.redis)
+    assert presence_db.get("7") is None
+    presence_db.heartbeat("7", {"total_floor": 5})
+    doc = presence_db.get("7")
+    assert doc["map"] == {"act": 1} and doc["total_floor"] == 5
+    assert doc["started_at"] == started
+    assert stores.mongo.calls == 0
+
+
+def test_a_new_run_replaces_the_kept_map_and_start(stores):
+    presence_db.heartbeat("7", {"map": {"act": 1}})
+    old = stores.keeps.docs["7"]["started_at"]
+    stores.keeps.docs["7"]["started_at"] = old - timedelta(hours=2)
+    presence_db.heartbeat("7", {"map": {"act": 2}})
+    assert stores.keeps.docs["7"]["map"] == {"act": 2}
+    assert stores.keeps.docs["7"]["started_at"] == old - timedelta(hours=2)
+    _wipe(stores.redis)
+    presence_db.heartbeat("7", {"map": {"act": 1, "fresh": True}})
+    assert stores.keeps.docs["7"]["map"] == {"act": 1, "fresh": True}
+    assert stores.keeps.docs["7"]["started_at"] > old - timedelta(hours=2)
+
+
+def test_ending_a_run_drops_the_kept_map(stores):
+    presence_db.heartbeat("7", {"map": {"act": 1}})
+    presence_db.end("7")
+    assert "7" not in stores.keeps.docs
+    presence_db.heartbeat("7", {"total_floor": 1})
+    assert "map" not in presence_db.get("7")
+
+
+def test_a_broken_keepsake_store_never_breaks_a_heartbeat(stores, monkeypatch):
+    def boom():
+        raise RuntimeError("mongo down")
+
+    monkeypatch.setattr(presence_db, "_keepsake_coll", boom)
+    presence_db.heartbeat("7", {"total_floor": 3, "map": {"act": 1}})
+    _wipe(stores.redis)
+    presence_db.heartbeat("7", {"total_floor": 4})
+    presence_db.end("7")
+    assert presence_db.get("7") is None
