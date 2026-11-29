@@ -26,19 +26,16 @@ from ..services.runs_db import (
 )
 from ..services import cache as app_cache
 from ..services import cache_stamp
+from ..services import metrics_cache
 from ..services.run_entity_stats import (
     split_bracket_character,
     UnknownBracket,
     ensure_known_bracket,
     full_walk_in_progress as entity_stats_full_walk_in_progress,
     get_all_entity_scores,
-    get_campfire_metrics_table,
     get_community_stats as get_community_fun_stats,
     get_entity_metric_history,
-    get_entity_metrics_table,
     get_entity_stats,
-    get_event_metrics_table,
-    get_shop_metrics_table,
     get_top_entities_for_character,
     snapshot_loaded,
     snapshot_status,
@@ -1627,11 +1624,21 @@ def my_picks(request: Request, response: Response):
     return out
 
 
-def _section_cache_control(response: Response) -> None:
-    response.headers["Cache-Control"] = (
-        "public, max-age=300, stale-while-revalidate=600"
-        if snapshot_loaded()
-        else "no-store"
+def _metrics_response(
+    kind: str, bracket: str, character: str | None = None, lang: str | None = None
+) -> Response:
+    """One metrics table as stored or freshly built JSON text. Edges and
+    clients may keep it, except while a post-deploy rebuild runs: an empty
+    table cached at the edge would outlive the rebuild."""
+    text = metrics_cache.body(kind, bracket, character, lang)
+    return Response(
+        content=text,
+        media_type="application/json",
+        headers={
+            "Cache-Control": "public, max-age=300, stale-while-revalidate=600"
+            if snapshot_loaded()
+            else "no-store"
+        },
     )
 
 
@@ -1649,11 +1656,9 @@ def get_shop_metrics(request: Request, response: Response, bracket: str = "all")
     bracket is a 400.
     """
     try:
-        table = get_shop_metrics_table(bracket)
+        return _metrics_response("shops", bracket)
     except UnknownBracket as e:
         raise HTTPException(status_code=400, detail=f"unknown bracket: {e}")
-    _section_cache_control(response)
-    return table
 
 
 @router.get("/metrics/events", tags=["Runs"])
@@ -1668,11 +1673,9 @@ def get_event_metrics(request: Request, response: Response, bracket: str = "all"
     keys as /metrics/{entity_type}; an unknown bracket is a 400.
     """
     try:
-        table = get_event_metrics_table(bracket)
+        return _metrics_response("events", bracket)
     except UnknownBracket as e:
         raise HTTPException(status_code=400, detail=f"unknown bracket: {e}")
-    _section_cache_control(response)
-    return table
 
 
 @router.get("/metrics/campfires", tags=["Runs"])
@@ -1696,11 +1699,9 @@ def get_campfire_metrics(
     unknown bracket is a 400.
     """
     try:
-        table = get_campfire_metrics_table(bracket, lang)
+        return _metrics_response("campfires", bracket, lang=lang)
     except UnknownBracket as e:
         raise HTTPException(status_code=400, detail=f"unknown bracket: {e}")
-    _section_cache_control(response)
-    return table
 
 
 @router.get("/metrics/{entity_type}", tags=["Runs"])
@@ -1773,16 +1774,7 @@ def get_entity_metrics(
         bracket = ensure_known_bracket(bracket)
     except UnknownBracket as e:
         raise HTTPException(status_code=400, detail=f"unknown bracket: {e}")
-    character = character or bchar
-    # Snapshot refreshes at most every 10 min; let edges/clients cache it.
-    # Except while a post-deploy rebuild runs: an empty table cached at the
-    # edge would outlive the rebuild.
-    response.headers["Cache-Control"] = (
-        "public, max-age=300, stale-while-revalidate=600"
-        if snapshot_loaded()
-        else "no-store"
-    )
-    return get_entity_metrics_table(entity_type, bracket, character)
+    return _metrics_response(entity_type, bracket, character or bchar)
 
 
 @router.get("/top/{entity_type}/{character}", tags=["Runs"])

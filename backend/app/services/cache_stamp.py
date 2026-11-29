@@ -118,3 +118,64 @@ def put(key: str, value: Any, stamp: str | None, ttl_seconds: int) -> None:
     if stamp is None:
         return
     cache.set_json(stamped_key(key), {_STAMP: stamp, _DATA: value}, ttl_seconds)
+
+
+def text_key(key: str) -> str:
+    """Where the stamped text entry for `key` lives: the stamp, a newline,
+    then the text exactly as stored, so a hit never decodes it."""
+    return f"{key}:@t"
+
+
+def get_text(key: str, stamp: str | None) -> str | None:
+    """The text stored for `key` while `stamp` matches the one it was
+    stored with, else None."""
+    client = cache.raw_client()
+    if client is None or stamp is None:
+        return None
+    ns = key.split(":", 1)[0]
+    try:
+        raw = client.get(text_key(key))
+    except Exception:
+        cache_errors.labels(namespace=ns, operation="get").inc()
+        return None
+    head = f"{stamp}\n"
+    if isinstance(raw, str) and raw.startswith(head):
+        cache_hits.labels(namespace=ns).inc()
+        return raw[len(head) :]
+    cache_misses.labels(namespace=ns).inc()
+    return None
+
+
+def put_text(
+    key: str, text: str, stamp: str | None, ttl_seconds: int, client: Any = None
+) -> None:
+    """Store `text` stamped with `stamp`; nothing without a stamp. `client`
+    lets a background writer use its own connection."""
+    if stamp is None:
+        return
+    client = client or cache.raw_client()
+    if client is None:
+        return
+    try:
+        client.set(text_key(key), f"{stamp}\n{text}", ex=ttl_seconds)
+    except Exception:
+        cache_errors.labels(namespace=key.split(":", 1)[0], operation="set").inc()
+
+
+def text_ttl(key: str, stamp: str | None, client: Any = None) -> int:
+    """Seconds the text entry for `key` has left while it carries `stamp`,
+    0 when it is missing or stamped otherwise. Reads the stamp only."""
+    if stamp is None:
+        return 0
+    client = client or cache.raw_client()
+    if client is None:
+        return 0
+    name = text_key(key)
+    head = f"{stamp}\n"
+    try:
+        if client.getrange(name, 0, len(head.encode()) - 1) != head:
+            return 0
+        return max(0, int(client.ttl(name)))
+    except Exception:
+        cache_errors.labels(namespace=key.split(":", 1)[0], operation="get").inc()
+        return 0
