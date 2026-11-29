@@ -2787,8 +2787,9 @@ def get_all_entity_scores(
             prior = _bracket_prior(btot) if entity_type == "relics" else None
             # Skill-ladder brackets get their own Elo fit (store bracket_elo
             # maps); a card missing from the map is below the head-to-head
-            # floor in that slice and stays null. Mode/player/version parts
-            # don't refit — those fall back to the all-runs rating.
+            # floor in that slice and stays null. Player-count parts read
+            # their own fits; mode and version parts fall back to the
+            # all-runs rating.
             bmap = None
             if entity_type in ("cards", "relics"):
                 try:
@@ -3050,6 +3051,12 @@ def get_entity_metrics_table(
                     bmap = {}
             except Exception:
                 bmap = None
+        upg_bmap = None
+        if entity_type == "cards":
+            try:
+                upg_bmap = lake_stats.bracket_elo_for(bracket, "upg", character)
+            except Exception:
+                upg_bmap = None
         z3 = [0] * _ACT_BUCKETS
         rows = []
         for eid, counts in entries.items():
@@ -3092,7 +3099,12 @@ def get_entity_metrics_table(
             if entity_type == "cards":
                 row["levels"] = _levels_block(levels_fold.get(eid))
                 upgraded_row = _upgraded_row(
-                    eid, (row["levels"] or {}).get("upgraded"), baseline, prior, bseats
+                    eid,
+                    (row["levels"] or {}).get("upgraded"),
+                    baseline,
+                    prior,
+                    bseats,
+                    (upg_bmap or {}).get(eid),
                 )
             if entity_type == "relics":
                 row["wax"] = _wax_block(wax_fold.get(eid))
@@ -3154,7 +3166,11 @@ def get_entity_metrics_table(
     # per-bracket fit when the view has a skill component, all-runs
     # otherwise — matching /scores exactly.
     _skill_bmap: dict | None = None
-    if bracket in _SKILL_BRACKETS:
+    if (
+        bracket in _SKILL_BRACKETS
+        or bracket in _PLAYER_BRACKETS
+        or bracket in _COMPOSITE_BRACKETS
+    ):
         try:
             from . import lake_stats as _ls
 
@@ -3386,10 +3402,11 @@ def get_entity_metrics_table(
     }
 
 
-def _upgraded_row(eid, upg, baseline, prior, seats) -> dict | None:
+def _upgraded_row(eid, upg, baseline, prior, seats, elo=None) -> dict | None:
     """The "+" row of a bracket's card table: seats holding an upgraded
     copy. Reward screens never offer the upgraded card, so it carries no
-    pick rate or Elo, and lift is only known for the merged row."""
+    pick rate, its Elo is the bracket's upgrade Elo when one is fit, and
+    lift is only known for the merged row."""
     if not upg or not upg.get("picks"):
         return None
     picks, wins = upg["picks"], upg["wins"]
@@ -3399,7 +3416,7 @@ def _upgraded_row(eid, upg, baseline, prior, seats) -> dict | None:
         "upgraded": True,
         "score": score,
         "tier": _score_to_tier(score),
-        "elo": None,
+        "elo": elo,
         "win_rate": upg["win_rate"],
         "win_rate_ci": upg["win_rate_ci"],
         "pick_rate": None,

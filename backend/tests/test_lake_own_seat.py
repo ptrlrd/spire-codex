@@ -17,8 +17,11 @@ def test_smith_pairs_follow_the_documents_own_seat(tmp_path, monkeypatch):
 
     write(
         "runs",
-        "SELECT * FROM (VALUES ('guest', 'SILENT', 5), ('solo', 'IRONCLAD', 5))"
-        " t(run_hash, character, ascension)",
+        "SELECT * FROM (VALUES"
+        " ('guest', 'SILENT', 5, NULL::VARCHAR, true, 'standard', 2, ''),"
+        " ('solo', 'IRONCLAD', 5, NULL::VARCHAR, true, 'standard', 1, ''))"
+        " t(run_hash, character, ascension, username, win, game_mode,"
+        " player_count, build_id)",
     )
     write("excluded", "SELECT 'x' AS run_hash WHERE false")
     write(
@@ -37,6 +40,10 @@ def test_smith_pairs_follow_the_documents_own_seat(tmp_path, monkeypatch):
         " ('solo', 1, 'BASH', 0), ('solo', 1, 'ANGER', 3))"
         " t(run_hash, player_idx, card, floor_added)",
     )
+    assert lake_stats.upgrade_pair_counts_by_tier(con) == {
+        (0, 0, 2): {("NEUTRALIZE", "SURVIVOR"): 1},
+        (0, 0, 1): {("BASH", "ANGER"): 1},
+    }
     assert lake_stats.upgrade_pair_counts(con) == {
         ("NEUTRALIZE", "SURVIVOR"): 1,
         ("BASH", "ANGER"): 1,

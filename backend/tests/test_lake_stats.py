@@ -331,10 +331,10 @@ def test_reward_pairs_by_tier_and_cumulative_fold(monkeypatch, tmp_path):
     monkeypatch.setattr(res, "_excluded_card_ids", lambda: frozenset())
     tiers = lake_stats.reward_pair_counts_by_tier()
     # r1 (A10) took X over Y; r2 (A0) skipped Y and Z.
-    assert tiers[(1, 0, "", "")][("X", "Y")] == 1
-    assert tiers[(1, 0, "", "")][("X", lake_stats.SKIP_ID)] == 1
-    assert tiers[(0, 0, "", "")][(lake_stats.SKIP_ID, "Y")] == 1
-    assert tiers[(0, 0, "", "")][(lake_stats.SKIP_ID, "Z")] == 1
+    assert tiers[(1, 0, "", "", 1)][("X", "Y")] == 1
+    assert tiers[(1, 0, "", "", 1)][("X", lake_stats.SKIP_ID)] == 1
+    assert tiers[(0, 0, "", "", 1)][(lake_stats.SKIP_ID, "Y")] == 1
+    assert tiers[(0, 0, "", "", 1)][(lake_stats.SKIP_ID, "Z")] == 1
     # All-runs fold = both tiers; the a10 fold drops the A0 skip screen.
     all_pairs = lake_stats.fold_tier_pairs(tiers)
     assert all_pairs[("X", "Y")] == 1
@@ -348,6 +348,86 @@ def test_reward_pairs_by_tier_and_cumulative_fold(monkeypatch, tmp_path):
     # version-scoped fold is empty and the versionless fold is everything.
     assert lake_stats.fold_tier_pairs(tiers, version="v0.111.0") == {}
     assert lake_stats.fold_tier_pairs(tiers, version="") == all_pairs
+    assert lake_stats.fold_tier_pairs(tiers, players=1) == all_pairs
+    assert lake_stats.fold_tier_pairs(tiers, players=2) == {}
+
+
+def test_fold_tier_pairs_by_players():
+    tiers = {
+        (1, 2, "v1", "IRONCLAD", 1): {("X", "Y"): 3},
+        (1, 0, "v1", "IRONCLAD", 2): {("X", "Y"): 5, ("Y", "X"): 1},
+        (0, 0, "v2", "SILENT", 4): {("Z", "Y"): 7},
+    }
+    assert lake_stats.fold_tier_pairs(tiers, players=1) == {("X", "Y"): 3}
+    assert lake_stats.fold_tier_pairs(tiers, players=2) == {
+        ("X", "Y"): 5,
+        ("Y", "X"): 1,
+    }
+    assert lake_stats.fold_tier_pairs(tiers, players=2, min_band=2) == {}
+    assert lake_stats.fold_tier_pairs(tiers, players=4, version="v2") == {("Z", "Y"): 7}
+    assert lake_stats.fold_tier_pairs(tiers, players=4, character="IRONCLAD") == {}
+    assert lake_stats.fold_tier_pairs(tiers)[("X", "Y")] == 8
+
+
+def test_fold_upgrade_pairs_by_players():
+    tiers = {
+        (1, 2, 1): {("A", "B"): 2},
+        (0, 0, 2): {("A", "B"): 4},
+    }
+    assert lake_stats.fold_upgrade_pairs(tiers) == {("A", "B"): 6}
+    assert lake_stats.fold_upgrade_pairs(tiers, players=2) == {("A", "B"): 4}
+    assert lake_stats.fold_upgrade_pairs(tiers, players=1, a10_only=True) == {
+        ("A", "B"): 2
+    }
+    assert lake_stats.fold_upgrade_pairs(tiers, players=3) == {}
+
+
+def test_bracket_elo_for_player_counts(monkeypatch, tmp_path):
+    import json
+
+    monkeypatch.setattr(lake_stats, "LAKE_DIR", tmp_path)
+    monkeypatch.setattr(lake_stats, "_entity_store_cache", None)
+    (tmp_path / "entity_store.json").write_text(
+        json.dumps(
+            {
+                "entities": {"cards": {}},
+                "bracket_elo": {
+                    "a10": {"X": 1600.0},
+                    "ver:v0.111.0": {"X": 1800.0},
+                    "char:IRONCLAD": {"X": 1500.0},
+                    "pl:1": {"X": 1610.0},
+                    "pl:1:a10": {"X": 1620.0},
+                    "pl:1:ver:v0.111.0": {"X": 1630.0},
+                    "pl:1:char:IRONCLAD": {"X": 1640.0},
+                    "pl:2": {"X": 1400.0},
+                    "pl:4": {},
+                    "relics:pl:2": {"R": 1450.0},
+                    "upg:pl:2": {"X": 1350.0},
+                    "upg:pl:2:a10": {"X": 1360.0},
+                },
+            }
+        )
+    )
+    f = lake_stats.bracket_elo_for
+    assert f("solo") == {"X": 1610.0}
+    assert f("solo:a10") == {"X": 1620.0}
+    assert f("solo:v0.111.0") == {"X": 1630.0}
+    assert f("standard:solo") == {"X": 1610.0}
+    assert f("solo", "cards", "ironclad") == {"X": 1640.0}
+    assert f("2p") == {"X": 1400.0}
+    # A party size never borrows another slice's rating.
+    assert f("2p:a10") == {}
+    assert f("2p", "cards", "ironclad") == {}
+    assert f("2p:v0.111.0") == {"X": 1400.0}
+    assert f("4p") == {}
+    assert f("2p", "relics") == {"R": 1450.0}
+    assert f("2p", "upg") == {"X": 1350.0}
+    assert f("2p:a10", "upg") == {"X": 1360.0}
+    assert f("a10", "upg") is None
+    # A store without that party size's fits keeps the old lookups.
+    assert f("3p") is None
+    assert f("3p:a10") == {"X": 1600.0}
+    assert f("solo", "relics") is None
 
 
 def test_bracket_elo_for(monkeypatch, tmp_path):
