@@ -163,11 +163,13 @@ def _solo_anchors() -> tuple[dict[str, float], float]:
 _SOLO_QUERY = {"player_count": {"$in": [1, None]}}
 
 
-def compute_player_elos(persist: bool = True) -> list[dict]:
+def compute_player_elos(persist: bool = True, rows=None) -> list[dict]:
     """Rate every account with at least one linked A10 standard run. Pulls
     the rated rows once, orders them in Python (played_at with submitted_at
     as the legacy fallback), and optionally persists hidden_elo on each user
-    doc. One scan of the A10 slice — callers cache."""
+    doc. One scan of the A10 slice — callers cache. `rows` supplies the
+    rated rows from elsewhere (the ingest reads them from the lake) and
+    skips the scan."""
     from .runs_db_mongo import _get_collection
     from .users_db import _get_collection as _users_coll
 
@@ -177,17 +179,24 @@ def compute_player_elos(persist: bool = True) -> list[dict]:
     # $gt over the ObjectId floor rides the (user_id, ...) index and skips
     # every unlinked doc; {$ne: None} forced a 1.2M-doc collection scan,
     # which is what 504'd the first admin request.
-    rows = _get_collection().find(
-        {
-            "user_id": {"$gt": ObjectId("0" * 24)},
-            "ascension": 10,
-            "game_mode": "standard",
-            "deleted_at": None,
-            "hidden": {"$ne": True},
-            **_SOLO_QUERY,
-        },
-        {"user_id": 1, "win": 1, "character": 1, "played_at": 1, "submitted_at": 1},
-    )
+    if rows is None:
+        rows = _get_collection().find(
+            {
+                "user_id": {"$gt": ObjectId("0" * 24)},
+                "ascension": 10,
+                "game_mode": "standard",
+                "deleted_at": None,
+                "hidden": {"$ne": True},
+                **_SOLO_QUERY,
+            },
+            {
+                "user_id": 1,
+                "win": 1,
+                "character": 1,
+                "played_at": 1,
+                "submitted_at": 1,
+            },
+        )
     by_user: dict[Any, list[dict]] = {}
     for r in rows:
         if _is_official(r):

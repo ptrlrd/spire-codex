@@ -15,12 +15,13 @@ SELECT run_hash FROM read_ndjson('__LAKE__/excluded_current.jsonl.gz',
 -- mutable username/hidden, so frame.parquet builds from the lake.
 COPY (
 SELECT run_hash, floors_reached, deck_size, relic_count, acts_completed,
-  username, hidden, character, build_id
+  username, hidden, character, build_id, user_id, game_mode
 FROM read_ndjson('__LAKE__/run_scalars_current.jsonl.gz',
   columns={run_hash: 'VARCHAR', floors_reached: 'INTEGER',
            deck_size: 'INTEGER', relic_count: 'INTEGER',
            acts_completed: 'INTEGER', username: 'VARCHAR', hidden: 'BOOLEAN',
-           character: 'VARCHAR', build_id: 'VARCHAR'})
+           character: 'VARCHAR', build_id: 'VARCHAR', user_id: 'VARCHAR',
+           game_mode: 'VARCHAR'})
 ) TO '__NEXT__/run_scalars.parquet' (FORMAT parquet, COMPRESSION zstd);
 
 -- Per-user rollups: profile pages become point reads instead of

@@ -73,7 +73,7 @@ def test_build_writes_the_lake_file_atomically(tmp_path, monkeypatch):
     monkeypatch.setattr(player_elo_board, "LAKE", tmp_path)
     monkeypatch.setattr(
         "app.services.player_elo.compute_player_elos",
-        lambda persist=True: [_rec("A", 1100, 12, 7)],
+        lambda persist=True, rows=None: [_rec("A", 1100, 12, 7)],
     )
     out = player_elo_board.build()
     saved = json.loads((tmp_path / "player_elo.json").read_text())
@@ -138,3 +138,104 @@ def test_endpoint_is_empty_without_the_file(tmp_path, monkeypatch):
         "min_runs": 10,
         "computed_at": None,
     }
+
+
+A, B = "a" * 24, "b" * 24
+
+
+def _write_lake(tmp_path, with_accounts=True):
+    import duckdb
+
+    con = duckdb.connect()
+    extra = ", user_id, game_mode" if with_accounts else ""
+    con.execute(
+        f"""COPY (SELECT run_hash, username, character{extra} FROM (VALUES
+        ('r1', 'Ann', 'IRONCLAD', '{A}', 'standard'),
+        ('r2', 'Ann', 'IRONCLAD', '{A}', 'standard'),
+        ('r3', 'Ann', 'SILENT', '{A}', 'daily'),
+        ('r4', 'Bob', 'DEFECT', '{B}', 'standard'),
+        ('r5', 'Bob', 'DEFECT', '{B}', 'standard'),
+        ('r6', NULL, 'REGENT', NULL, 'standard'),
+        ('r7', 'Ann', 'IRONCLAD', '{A}', 'standard'),
+        ('r8', 'Bob', 'DEFECT', 'not-an-id', 'standard'))
+        t(run_hash, username, character, user_id, game_mode))
+        TO '{tmp_path}/run_scalars.parquet' (FORMAT parquet)"""
+    )
+    con.execute(
+        f"""COPY (SELECT * FROM (VALUES
+        ('r1', true, 'IRONCLAD', 10, 1, NULL::VARCHAR, TIMESTAMP '2026-01-01', TIMESTAMP '2026-01-02'),
+        ('r2', false, 'IRONCLAD', 10, NULL, '{A}', NULL, TIMESTAMP '2026-01-05'),
+        ('r3', true, 'IRONCLAD', 10, 1, '{A}', NULL, TIMESTAMP '2026-01-06'),
+        ('r4', true, 'IRONCLAD', 10, 2, '{B}', NULL, TIMESTAMP '2026-01-03'),
+        ('r5', true, 'IRONCLAD', 7, 1, '{B}', NULL, TIMESTAMP '2026-01-04'),
+        ('r6', true, 'IRONCLAD', 10, 1, NULL, NULL, TIMESTAMP '2026-01-07'),
+        ('r7', true, 'IRONCLAD', 10, 1, '{A}', NULL, TIMESTAMP '2026-01-08'),
+        ('r8', true, 'IRONCLAD', 10, 1, NULL, NULL, TIMESTAMP '2026-01-09'))
+        t(run_hash, win, character, ascension, player_count, user_id, played_at,
+          submitted_at))
+        TO '{tmp_path}/runs.parquet' (FORMAT parquet)"""
+    )
+    con.execute(
+        f"COPY (SELECT 'r7' AS run_hash) TO '{tmp_path}/excluded.parquet'"
+        " (FORMAT parquet)"
+    )
+    con.close()
+
+
+def test_rated_rows_come_from_the_lake_with_the_current_account(tmp_path):
+    from bson import ObjectId
+
+    _write_lake(tmp_path)
+    rows = player_elo_board.rated_rows_from_lake(tmp_path)
+    assert sorted((str(r["user_id"]), r["win"]) for r in rows) == [
+        (A, False),
+        (A, True),
+    ]
+    late_claim = next(r for r in rows if r["win"])
+    assert late_claim["user_id"] == ObjectId(A)
+    assert late_claim["character"] == "IRONCLAD"
+    assert late_claim["played_at"].year == 2026
+
+
+def test_rated_rows_need_the_account_columns(tmp_path):
+    assert player_elo_board.rated_rows_from_lake(tmp_path) is None
+    _write_lake(tmp_path, with_accounts=False)
+    assert player_elo_board.rated_rows_from_lake(tmp_path) is None
+
+
+def test_build_rates_lake_rows_without_scanning_runs(tmp_path, monkeypatch):
+    from app.services import player_elo, runs_db_mongo, users_db
+
+    _write_lake(tmp_path)
+    monkeypatch.setattr(player_elo_board, "LAKE", tmp_path)
+    monkeypatch.setattr(player_elo, "_solo_anchors", lambda: ({"ironclad": 0.2}, 0.2))
+
+    def no_scan():
+        raise AssertionError("runs collection scanned")
+
+    class Users:
+        def find(self, query, projection):
+            return [{"_id": i, "username": "Ann"} for i in query["_id"]["$in"]]
+
+    monkeypatch.setattr(runs_db_mongo, "_get_collection", no_scan)
+    monkeypatch.setattr(users_db, "_get_collection", lambda: Users())
+    board = player_elo_board.build()
+    assert board["total_rated"] == 1
+    saved = json.loads((tmp_path / "player_elo.json").read_text())
+    assert saved["total_named"] == 1
+
+
+def test_accounts_come_from_the_lake_newest_first(tmp_path):
+    import precompute_insights
+
+    assert precompute_insights.accounts_from_lake(tmp_path) is None
+    _write_lake(tmp_path, with_accounts=False)
+    assert precompute_insights.accounts_from_lake(tmp_path) is None
+    _write_lake(tmp_path)
+    accounts = precompute_insights.accounts_from_lake(tmp_path)
+    assert [(a["_id"], a["n"], a["username"]) for a in accounts] == [
+        ("not-an-id", 1, "Bob"),
+        (A, 4, "Ann"),
+        (B, 2, "Bob"),
+    ]
+    assert accounts[1]["last"].day == 8

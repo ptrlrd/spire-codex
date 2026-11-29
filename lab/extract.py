@@ -143,6 +143,8 @@ def _refresh_scalars(coll) -> None:
                 "hidden": 1,
                 "character": 1,
                 "build_id": 1,
+                "user_id": 1,
+                "game_mode": 1,
             },
         ):
             out.write(
@@ -157,6 +159,8 @@ def _refresh_scalars(coll) -> None:
                         "hidden": bool(doc.get("hidden")),
                         "character": doc.get("character"),
                         "build_id": doc.get("build_id"),
+                        "user_id": str(doc["user_id"]) if doc.get("user_id") else None,
+                        "game_mode": doc.get("game_mode"),
                     }
                 )
                 + "\n"
