@@ -22,10 +22,71 @@ Standalone (full hydration or manual refresh):
     docker compose -f docker-compose.prod.yml run -T --rm --entrypoint python lake-ingest /lab/precompute_insights.py
 """
 
+import os
+import pathlib
 import sys
 import time
 
 sys.path.insert(0, "/app")
+
+LAKE = pathlib.Path(os.environ.get("LAKE_DIR", "/lake"))
+
+
+def accounts_from_lake(lake: pathlib.Path | None = None) -> list[dict] | None:
+    """Every account with claimed runs, newest run first, from the lake's
+    doc-scalar sidecar. None when the lake has no account column yet."""
+    import duckdb
+
+    lake = lake or LAKE
+
+    scalars = lake / "run_scalars.parquet"
+    runs = lake / "runs.parquet"
+    if not scalars.exists() or not runs.exists():
+        return None
+    con = duckdb.connect()
+    try:
+        cols = {
+            r[0]
+            for r in con.execute(
+                f"DESCRIBE SELECT * FROM read_parquet('{scalars}')"
+            ).fetchall()
+        }
+        if "user_id" not in cols:
+            return None
+        rows = con.execute(
+            f"""
+            SELECT s.user_id, max(r.submitted_at), count(*), max(s.username)
+            FROM read_parquet('{scalars}') s
+            JOIN read_parquet('{runs}') r USING (run_hash)
+            WHERE s.user_id IS NOT NULL AND s.user_id <> ''
+            GROUP BY 1 ORDER BY 2 DESC NULLS LAST
+            """
+        ).fetchall()
+    finally:
+        con.close()
+    return [
+        {"_id": u, "last": last, "n": n, "username": name} for u, last, n, name in rows
+    ]
+
+
+def accounts_from_mongo(coll) -> list[dict]:
+    return list(
+        coll.aggregate(
+            [
+                {"$match": {"user_id": {"$ne": None}}},
+                {
+                    "$group": {
+                        "_id": "$user_id",
+                        "last": {"$max": "$submitted_at"},
+                        "n": {"$sum": 1},
+                        "username": {"$max": "$username"},
+                    }
+                },
+                {"$sort": {"last": -1}},
+            ],
+            allowDiskUse=True,
+        )
+    )
 
 
 def refresh_profiles() -> tuple[int, int, int]:
@@ -46,24 +107,15 @@ def refresh_profiles() -> tuple[int, int, int]:
     ranking = rdm.get_user_winrates() or {}
     rdm.get_user_winrates = lambda: ranking
     print(f"winrate ranking pinned: {len(ranking)} players", flush=True)
-    users = list(
-        coll.aggregate(
-            [
-                {"$match": {"user_id": {"$ne": None}}},
-                {
-                    "$group": {
-                        "_id": "$user_id",
-                        "last": {"$max": "$submitted_at"},
-                        "n": {"$sum": 1},
-                        "username": {"$max": "$username"},
-                    }
-                },
-                {"$sort": {"last": -1}},
-            ],
-            allowDiskUse=True,
-        )
-    )
-    print(f"{len(users)} accounts with claimed runs", flush=True)
+    users = None
+    try:
+        users = accounts_from_lake()
+    except Exception as e:
+        print(f"lake account list failed: {type(e).__name__}: {e}", flush=True)
+    source = "lake"
+    if users is None:
+        users, source = accounts_from_mongo(coll), "mongo"
+    print(f"{len(users)} accounts with claimed runs ({source})", flush=True)
     done = failed = skipped = 0
     t0 = time.time()
     for u in users:
