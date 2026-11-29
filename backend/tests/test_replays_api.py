@@ -640,3 +640,23 @@ def test_the_mod_can_report_a_competitive_start(env, monkeypatch):
     )
     assert r.status_code == 200, r.text
     assert seen["body"] == body and seen["user"]["steam_id"] == ME["steam_id"]
+
+
+def test_a_dropped_upload_is_not_an_unhandled_error():
+    import asyncio
+
+    from fastapi import HTTPException
+    from starlette.requests import ClientDisconnect
+
+    from app.routers import replays
+
+    class Dropped:
+        headers = {}
+
+        async def stream(self):
+            yield b"abc"
+            raise ClientDisconnect()
+
+    with pytest.raises(HTTPException) as err:
+        asyncio.run(replays._read_capped(Dropped(), 1024))
+    assert err.value.status_code == 499
