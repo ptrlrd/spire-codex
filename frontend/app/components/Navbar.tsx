@@ -131,7 +131,7 @@ const NAV_GROUPS: NavGroup[] = [
       { href: "/seed-finder", label: "Seed Finder" },
       { href: "/deck-builder", label: "Deck Builder" },
       { href: "/mod", label: "Steam Mod" },
-      { href: "/exporter", label: "Art Exporter" },
+      { href: "/exporter", label: "Spire Codex Exporter" },
       { href: "/overlay", label: "Overlay (Overwolf)" },
       { href: "/showcase", label: "Showcase" },
       {
@@ -272,7 +272,7 @@ const NAV_COLUMNS: Record<string, { title: string; labels: string[] }[]> = {
       title: "Companion apps",
       labels: [
         "Steam Mod",
-        "Art Exporter",
+        "Spire Codex Exporter",
         "Overlay (Overwolf)",
         "Knowledge Demon",
       ],

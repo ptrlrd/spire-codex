@@ -12,7 +12,7 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
   return buildPageMetadata({
     locale,
     path: "/exporter",
-    title: t("Art Exporter"),
+    title: t("Spire Codex Exporter"),
     description: t("exporter_meta_description"),
   });
 }
