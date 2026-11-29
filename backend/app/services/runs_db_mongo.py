@@ -204,7 +204,6 @@ def _get_collection():
 def _ensure_indexes(coll) -> None:
     """Create indexes if absent. Idempotent — pymongo's create_index is a
     no-op when an equivalent index already exists."""
-    coll.create_index([("character", ASCENDING)])
     # Compound filter+sort indexes for the run browser: without them a
     # filtered list (character=DEFECT, newest first) either in-memory sorts
     # hundreds of thousands of index keys or walks the date index — measured
@@ -234,23 +233,10 @@ def _ensure_indexes(coll) -> None:
     coll.create_index(
         [("character", ASCENDING), ("win", ASCENDING), ("ascension", ASCENDING)]
     )
-    coll.create_index([("build_id", ASCENDING)])
-    coll.create_index([("deck.id", ASCENDING)])
-    coll.create_index([("relics.id", ASCENDING)])
-    # Multikey over the small per-run shop-purchase list; backs the run
-    # browser's shop: filter.
-    coll.create_index([("bought", ASCENDING)])
-    # Newest-first lists filtered by a card, relic or shop purchase. The
-    # single-field indexes above find the runs but leave Mongo to sort every
-    # match or walk the date index, which ran past the list time limit for
-    # anything rarer than a starter card. Pre-build on the box before deploying.
     coll.create_index([("deck.id", ASCENDING), ("submitted_at", DESCENDING)])
     coll.create_index([("relics.id", ASCENDING), ("submitted_at", DESCENDING)])
     coll.create_index([("bought", ASCENDING), ("submitted_at", DESCENDING)])
     coll.create_index([("killed_by", ASCENDING)])
-    # /api/runs/list hot shapes: filter+sort compounds so Mongo never
-    # in-memory-sorts a 40k-doc subset, plus seed for anchored prefix search.
-    coll.create_index([("seed", ASCENDING)])
     # Admin hide/delete/search look runs up by hash. _id IS the hash for
     # single-player runs; multiplayer runs carry a shared run_hash field. Index
     # it (sparse — only MP docs have the field) so the admin lookup
@@ -282,7 +268,6 @@ def _ensure_indexes(coll) -> None:
         name=BACKGROUND_INDEX_THREAD,
     ).start()
     coll.create_index([("ascension", DESCENDING), ("run_time", ASCENDING)])
-    coll.create_index([("character", ASCENDING), ("submitted_at", DESCENDING)])
     coll.create_index([("character", ASCENDING), ("run_time", ASCENDING)])
     # /api/runs/leaderboard real traffic: the frontend always sends
     # players=single and game_mode=standard, so the ladders need compounds
@@ -324,11 +309,7 @@ def _ensure_indexes(coll) -> None:
         ]
     )
     coll.create_index([("user_id", ASCENDING), ("submitted_at", DESCENDING)])
-    # Profile run list sorts by when the run was played, not uploaded — a bulk
-    # backlog upload otherwise pins months-old runs to the top.
-    coll.create_index([("user_id", ASCENDING), ("played_at", DESCENDING)])
     # Backfill query on sign-in matches runs by submitter steam_id / discord_id.
-    coll.create_index([("steam_id", ASCENDING)])
     coll.create_index([("discord_id", ASCENDING)])
     # Seed leaderboards (the mod's in-game seed rank + post-run card).
     coll.create_index(
