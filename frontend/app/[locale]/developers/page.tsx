@@ -325,6 +325,11 @@ export default async function DevelopersPage({ params }: Props) {
               "Just one patch? /api/exports/runs?version=v0.111.0 redirects to a per-version static file from the manifest's versions map, /exports/runs-v0.111.0.jsonl.gz; combined with limit and cursor it pages a single patch instead.",
             )}
           </p>
+          <p className="text-xs text-[var(--text-muted)] mt-2">
+            {t(
+              "Starting a full sync by paging? The first page of a walk carries an X-Export-Dump header naming the static file that already holds those runs. Download that file once instead, then page with start set to its data_through value (in the manifest and the X-Export-Data-Through header) and skip any run_hash you already have.",
+            )}
+          </p>
         </div>
 
         <div className="bg-[var(--bg-card)] rounded-xl border border-[var(--border-subtle)] p-5 mb-4">

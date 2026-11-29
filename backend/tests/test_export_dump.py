@@ -222,7 +222,7 @@ def test_version_alone_never_streams_live_before_the_first_dump(
     monkeypatch.setattr(exports, "LAKE_DIR", tmp_path)
     called = []
     monkeypatch.setattr(
-        exports, "_page_hashes", lambda *a, **k: called.append(a) or ([], None)
+        exports, "_page_rows", lambda *a, **k: called.append(a) or ([], None, None)
     )
     r = client.get("/api/exports/runs?version=v0.111.0", follow_redirects=False)
     assert r.status_code == 404

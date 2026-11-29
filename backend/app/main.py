@@ -866,6 +866,9 @@ _cors_origins = os.environ.get("CORS_ORIGINS", "").strip()
 # token (GET /api/exports/runs).
 _cors_expose_headers = [
     "X-Next-Cursor",
+    "X-Export-Dump",
+    "X-Export-Generated-At",
+    "X-Export-Data-Through",
     # Quota headers, so browser-side API clients can read their remaining budget.
     "X-RateLimit-Limit",
     "X-RateLimit-Remaining",
