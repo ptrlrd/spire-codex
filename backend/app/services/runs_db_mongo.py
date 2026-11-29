@@ -900,6 +900,28 @@ def get_run_blobs(
     return out
 
 
+def run_histories(hashes: list[str]) -> dict[str, list]:
+    """Each run's per-room history from its stored blob, or its run file when
+    the blob is missing. Runs with neither are left out."""
+    out: dict[str, list] = {}
+    for i in range(0, len(hashes), 300):
+        batch = hashes[i : i + 300]
+        for doc in _blob_collection().find(
+            {"_id": {"$in": batch}}, {"blob.map_point_history": 1}
+        ):
+            out[doc["_id"]] = (doc.get("blob") or {}).get("map_point_history") or []
+    for run_hash in hashes:
+        if run_hash in out:
+            continue
+        try:
+            path = _data_dir / "runs" / f"{run_hash}.json"
+            data = json.loads(path.read_text(encoding="utf-8"))
+        except (OSError, ValueError):
+            continue
+        out[run_hash] = data.get("map_point_history") or []
+    return out
+
+
 def backfill_run_blobs(batch: int = 500) -> dict:
     """Copy data/runs/*.json into run_blobs for every hash missing a blob.
 
@@ -3197,34 +3219,45 @@ def rehide_one_turn_boss_runs(dry_run: bool = False) -> dict:
     from .cheat_detect import one_turn_bosses
 
     coll = _get_collection()
-    cursor = coll.find(
-        {
-            "hidden": {"$ne": True},
-            "map_point_history": {
-                "$elemMatch": {
+    histories = {
+        doc["_id"]: (doc.get("blob") or {}).get("map_point_history")
+        for doc in _blob_collection().find(
+            {
+                "blob.map_point_history": {
                     "$elemMatch": {
-                        "rooms": {
-                            "$elemMatch": {
-                                "room_type": {"$regex": "^boss$", "$options": "i"},
-                                "turns_taken": 1,
+                        "$elemMatch": {
+                            "rooms": {
+                                "$elemMatch": {
+                                    "room_type": {"$regex": "^boss$", "$options": "i"},
+                                    "turns_taken": 1,
+                                }
                             }
                         }
                     }
                 }
             },
-        },
-        {"map_point_history": 1, "win": 1, "run_hash": 1},
-    )
+            {"blob.map_point_history": 1},
+        )
+    }
+    ids = list(histories)
+    docs: list[dict] = []
+    for i in range(0, len(ids), 300):
+        docs.extend(
+            coll.find(
+                {"_id": {"$in": ids[i : i + 300]}, "hidden": {"$ne": True}},
+                {"win": 1, "run_hash": 1},
+            )
+        )
     checked = 0
     hidden_runs: list[str] = []
     done: set[str] = set()
-    for doc in cursor:
+    for doc in docs:
         checked += 1
         run_hash = doc.get("run_hash") or doc["_id"]
         if run_hash in done:
             continue
         reasons = one_turn_bosses(
-            {"map_point_history": doc.get("map_point_history"), "win": doc.get("win")}
+            {"map_point_history": histories.get(doc["_id"]), "win": doc.get("win")}
         )
         if not reasons:
             continue
@@ -3297,7 +3330,6 @@ def unhide_relaxed_time_runs(apply: bool = False) -> dict:
             "floors_reached": 1,
             "game_mode": 1,
             "hidden_reason": 1,
-            "map_point_history": 1,
             "relics.id": 1,
             "deck.id": 1,
             "player_count": 1,
@@ -3305,6 +3337,7 @@ def unhide_relaxed_time_runs(apply: bool = False) -> dict:
     )
     counts = {"candidates": 0, "other_reason": 0, "still_flagged": 0}
     hashes: list[str] = []
+    time_only: list[dict] = []
     for doc in cursor:
         counts["candidates"] += 1
         reason = str(doc.get("hidden_reason") or "")
@@ -3314,13 +3347,17 @@ def unhide_relaxed_time_runs(apply: bool = False) -> dict:
         ):
             counts["other_reason"] += 1
             continue
+        time_only.append(doc)
+    histories = run_histories([doc["_id"] for doc in time_only])
+    for doc in time_only:
+        reason = str(doc.get("hidden_reason") or "")
         seat = {"relics": doc.get("relics"), "deck": doc.get("deck")}
         stored = {
             "win": True,
             "run_time": doc.get("run_time"),
             "floors_reached": doc.get("floors_reached"),
             "game_mode": doc.get("game_mode"),
-            "map_point_history": doc.get("map_point_history") or [],
+            "map_point_history": histories.get(doc["_id"]) or [],
             "players": [seat] * max(1, int(doc.get("player_count") or 1)),
         }
         if detect_cheats(stored):

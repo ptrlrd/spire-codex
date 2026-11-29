@@ -411,7 +411,11 @@ def _run_cheat_sweep(dry_run: bool, limit: int) -> None:
     Cloudflare's 100-second ceiling. State lives in Redis so any worker can
     answer the status poll."""
     from ..services.cheat_detect import MAX_RELIC_COPIES, MIN_WIN_SECONDS
-    from ..services.runs_db_mongo import get_database, set_run_hidden
+    from ..services.runs_db_mongo import (
+        get_database,
+        run_histories,
+        set_run_hidden,
+    )
 
     t0 = time.time()
     try:
@@ -464,18 +468,20 @@ def _run_cheat_sweep(dry_run: bool, limit: int) -> None:
                         {"acts_completed": {"$lt": 3}},
                     ],
                 },
-                {"map_point_history": 1, "run_time": 1, "game_mode": 1, "run_hash": 1},
+                {"run_time": 1, "game_mode": 1, "run_hash": 1},
             )
             .limit(4000)
             .max_time_ms(300_000)
         )
+        win_candidates = list(win_candidates)
+        histories = run_histories([d["_id"] for d in win_candidates])
         for d in win_candidates:
             reasons = detect_cheats(
                 {
                     "win": True,
                     "run_time": d.get("run_time"),
                     "game_mode": d.get("game_mode"),
-                    "map_point_history": d.get("map_point_history") or [],
+                    "map_point_history": histories.get(d["_id"]) or [],
                 }
             )
             if reasons:
