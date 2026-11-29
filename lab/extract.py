@@ -31,6 +31,9 @@ import time
 sys.path.insert(0, "/app")
 
 from app.services.runs_db_mongo import (
+    LAKE_SCALARS_INDEX,
+    LAKE_SCALARS_KEYS,
+    SOFT_DELETED,
     _get_collection,
     get_run_blobs,
     player_index_for_hash,
@@ -67,14 +70,31 @@ def _bootstrap() -> None:
     print(f"state bootstrapped from {pages[-1].name}: {state}")
 
 
+def _excluded_ids(coll) -> set:
+    """Two indexed reads. One $or over both flags has no index to use and
+    walks every run."""
+    ids = {doc["_id"] for doc in coll.find({"hidden": True}, {"_id": 1})}
+    ids.update(doc["_id"] for doc in coll.find(SOFT_DELETED, {"_id": 1}))
+    return ids
+
+
+def _scalar_docs(coll):
+    """Every run's scalars read from the lake_scalars index alone, so no
+    document is fetched. Falls back to the document walk until the index
+    exists."""
+    projection = {field: 1 for field in LAKE_SCALARS_KEYS}
+    if LAKE_SCALARS_INDEX in coll.index_information():
+        return coll.find({}, projection).hint(LAKE_SCALARS_INDEX)
+    print(f"{LAKE_SCALARS_INDEX} index missing; walking documents", flush=True)
+    return coll.find({}, projection)
+
+
 def _refresh_excluded(coll) -> None:
     n = 0
     tmp = pathlib.Path("/lake/excluded_current.jsonl.gz.tmp")
     with gzip.open(tmp, "wt", encoding="utf-8") as out:
-        for doc in coll.find(
-            {"$or": [{"hidden": True}, {"deleted_at": {"$ne": None}}]}, {"_id": 1}
-        ):
-            out.write(json.dumps({"run_hash": doc["_id"]}) + "\n")
+        for run_hash in sorted(_excluded_ids(coll)):
+            out.write(json.dumps({"run_hash": run_hash}) + "\n")
             n += 1
     tmp.replace(pathlib.Path("/lake/excluded_current.jsonl.gz"))
     print(f"excluded sidecar refreshed: {n:,} hidden/deleted runs", flush=True)
@@ -125,28 +145,12 @@ def _refresh_competitive(coll) -> None:
 
 def _refresh_scalars(coll) -> None:
     """Frame inputs that exist only as doc scalars, plus the two mutable
-    fields (username, hidden) the frame needs fresh. Full projection scan
-    like the excluded sidecar, so frame.parquet can build from the lake
-    instead of walking every Mongo doc through Python."""
+    fields (username, hidden) the frame needs fresh, so frame.parquet can
+    build from the lake instead of walking every Mongo doc through Python."""
     n = 0
     tmp = pathlib.Path("/lake/run_scalars_current.jsonl.gz.tmp")
     with gzip.open(tmp, "wt", encoding="utf-8") as out:
-        for doc in coll.find(
-            {},
-            {
-                "_id": 1,
-                "floors_reached": 1,
-                "deck_size": 1,
-                "relic_count": 1,
-                "acts_completed": 1,
-                "username": 1,
-                "hidden": 1,
-                "character": 1,
-                "build_id": 1,
-                "user_id": 1,
-                "game_mode": 1,
-            },
-        ):
+        for doc in _scalar_docs(coll):
             out.write(
                 json.dumps(
                     {

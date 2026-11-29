@@ -77,3 +77,83 @@ def test_staged_runs_carry_their_own_seat(tmp_path, monkeypatch):
             row["run_hash"]: row["_meta"]["player_index"] for row in map(json.loads, f)
         }
     assert seats == {host: 0, guest: 1, "legacy": None}
+
+
+class _Find:
+    def __init__(self, docs):
+        self.docs = docs
+        self.hinted = None
+
+    def hint(self, name):
+        self.hinted = name
+        return self
+
+    def __iter__(self):
+        return iter(self.docs)
+
+
+class _Runs:
+    def __init__(self, indexes):
+        self.indexes = indexes
+        self.finds = []
+
+    def index_information(self):
+        return {name: {} for name in self.indexes}
+
+    def find(self, query, projection):
+        if query == {"hidden": True}:
+            docs = [{"_id": "h1"}, {"_id": "both"}]
+        elif "deleted_at" in query:
+            docs = [{"_id": "d1"}, {"_id": "both"}]
+        else:
+            docs = [{"_id": "a"}]
+        cur = _Find(docs)
+        self.finds.append((query, projection, cur))
+        return cur
+
+
+def test_excluded_ids_come_from_two_indexed_reads():
+    mod = _load()
+    coll = _Runs([])
+    assert mod._excluded_ids(coll) == {"h1", "d1", "both"}
+    assert [q for q, _, _ in coll.finds] == [{"hidden": True}, mod.SOFT_DELETED]
+    assert all("$or" not in q for q, _, _ in coll.finds)
+
+
+def test_scalars_read_the_index_only_when_it_exists():
+    mod = _load()
+    coll = _Runs([mod.LAKE_SCALARS_INDEX])
+    assert list(mod._scalar_docs(coll)) == [{"_id": "a"}]
+    query, projection, cur = coll.finds[0]
+    assert query == {}
+    assert set(projection) == set(mod.LAKE_SCALARS_KEYS)
+    assert cur.hinted == mod.LAKE_SCALARS_INDEX
+
+    walking = _Runs([])
+    assert list(mod._scalar_docs(walking)) == [{"_id": "a"}]
+    assert walking.finds[0][2].hinted is None
+
+
+def test_scalar_index_covers_every_field_the_sidecar_writes():
+    mod = _load()
+    from app.services import runs_db_mongo
+
+    specs = {o["name"]: (k, o) for k, o in runs_db_mongo._background_index_specs()}
+    keys, options = specs[runs_db_mongo.LAKE_SCALARS_INDEX]
+    assert keys[0] == ("_id", 1)
+    assert "partialFilterExpression" not in options
+    assert {k for k, _ in keys} >= {
+        "floors_reached",
+        "deck_size",
+        "relic_count",
+        "acts_completed",
+        "username",
+        "hidden",
+        "character",
+        "build_id",
+        "user_id",
+        "game_mode",
+    }
+    deleted_keys, deleted = specs[runs_db_mongo.SOFT_DELETED_INDEX]
+    assert deleted_keys == [("deleted_at", 1)]
+    assert deleted["partialFilterExpression"] == mod.SOFT_DELETED

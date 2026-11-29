@@ -95,6 +95,22 @@ _HIDDEN_BROWSE_FIELDS = frozenset(_HIDDEN_BROWSE_KEYS)
 STEAM_BEST_WIN_INDEX = "steam_win_runtime"
 USER_PLAYED_INDEX = "user_played_submitted"
 BUILD_EXPORT_INDEX = "build_submitted_id"
+LAKE_SCALARS_INDEX = "lake_scalars"
+LAKE_SCALARS_KEYS = (
+    "_id",
+    "game_mode",
+    "character",
+    "hidden",
+    "build_id",
+    "acts_completed",
+    "floors_reached",
+    "relic_count",
+    "deck_size",
+    "user_id",
+    "username",
+)
+SOFT_DELETED_INDEX = "soft_deleted"
+SOFT_DELETED = {"deleted_at": {"$gt": datetime(2000, 1, 1)}}
 LIST_MAX_TIME_MS = 4000
 COUNT_FALLBACK_MAX_TIME_MS = 3000
 _GLOBAL_WINS_KEY = "seed_rank:global_wins"
@@ -3784,6 +3800,14 @@ def _background_index_specs() -> list[tuple[list, dict]]:
         (
             [("build_id", ASCENDING), ("submitted_at", ASCENDING), ("_id", ASCENDING)],
             {"name": BUILD_EXPORT_INDEX},
+        ),
+        (
+            [("deleted_at", ASCENDING)],
+            {"name": SOFT_DELETED_INDEX, "partialFilterExpression": SOFT_DELETED},
+        ),
+        (
+            [(field, ASCENDING) for field in LAKE_SCALARS_KEYS],
+            {"name": LAKE_SCALARS_INDEX},
         ),
     ]
 
