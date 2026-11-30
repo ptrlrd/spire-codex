@@ -102,7 +102,7 @@ from .services.data_service import (
     load_translation_maps,
 )
 from .dependencies import get_lang, VALID_LANGUAGES, LANGUAGE_NAMES
-from .services import rate_limit_config
+from .services import rate_limit_config, route_memo
 from .services.replays_db import MAX_GZ_BYTES as REPLAY_MAX_GZ_BYTES
 from prometheus_fastapi_instrumentator import Instrumentator
 
@@ -214,6 +214,7 @@ app.add_exception_handler(ExecutionTimeout, _query_time_limit_handler)
 # a `@limiter.limit(...)` decorator keep their explicit limit (slowapi
 # uses the tightest applicable limit per request); the middleware just
 # closes the unthrottled-by-default gap.
+route_memo.install()
 app.add_middleware(SlowAPIMiddleware)
 
 
@@ -949,6 +950,7 @@ Instrumentator(
     excluded_handlers=["/health", "/metrics", "/docs", "/openapi.json"],
 ).instrument(app).expose(app, endpoint="/metrics", include_in_schema=False)
 
+app.include_router(presence.router)
 app.include_router(cards.router)
 app.include_router(search.router)
 app.include_router(characters.router)
@@ -1024,7 +1026,6 @@ app.include_router(auth.router, include_in_schema=False)
 app.include_router(tierlists.router)
 app.include_router(mod_meta.router)
 app.include_router(players.router)
-app.include_router(presence.router)
 app.include_router(announcements.router)
 # Hidden from the OpenAPI schema (/docs): the mod's DAU ping is an internal
 # endpoint, not part of the public API surface.
