@@ -81,7 +81,7 @@ class CountColl:
         return iter(())
 
 
-FOREGROUND_INDEXES = 40
+FOREGROUND_INDEXES = 31
 
 
 def _timeouts(stage):
@@ -189,6 +189,64 @@ def test_no_new_index_is_built_before_the_first_request(monkeypatch):
     runs_db_mongo._ensure_indexes(Coll())
     assert len(built) == FOREGROUND_INDEXES
     assert "competitive_bracket" not in built
+
+
+COVERED_INDEXES = [
+    [("character", 1)],
+    [("build_id", 1)],
+    [("deck.id", 1)],
+    [("relics.id", 1)],
+    [("bought", 1)],
+    [("seed", 1)],
+    [("steam_id", 1)],
+    [("user_id", 1), ("played_at", -1)],
+]
+
+
+def _all_run_indexes(monkeypatch):
+    built = []
+
+    class Coll:
+        def create_index(self, keys, **kwargs):
+            built.append((list(keys), kwargs))
+
+    class NoThread:
+        def __init__(self, *args, **kwargs):
+            pass
+
+        def start(self):
+            pass
+
+    monkeypatch.setattr(runs_db_mongo.threading, "Thread", NoThread)
+    runs_db_mongo._ensure_indexes(Coll())
+    runs_db_mongo._ensure_background_indexes(Coll())
+    return built
+
+
+def _plain(kwargs):
+    return not set(kwargs) - {"name"}
+
+
+def test_indexes_a_longer_index_covers_are_not_built(monkeypatch):
+    built = _all_run_indexes(monkeypatch)
+    keys_built = [keys for keys, _ in built]
+    for covered in COVERED_INDEXES:
+        assert covered not in keys_built
+        assert any(
+            _plain(kwargs) and keys[: len(covered)] == covered for keys, kwargs in built
+        ), covered
+
+
+def test_no_run_index_is_a_prefix_of_another(monkeypatch):
+    plain = [keys for keys, kwargs in _all_run_indexes(monkeypatch) if _plain(kwargs)]
+    assert len(plain) == len({tuple(keys) for keys in plain})
+    shadowed = [
+        short
+        for short in plain
+        for longer in plain
+        if len(longer) > len(short) and longer[: len(short)] == short
+    ]
+    assert shadowed == []
 
 
 def test_capped_count_is_time_limited(cache_store):
