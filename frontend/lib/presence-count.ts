@@ -4,10 +4,10 @@ const API = process.env.NEXT_PUBLIC_API_URL ?? "http://localhost:8000";
 const POLL_MS = 60_000;
 
 export async function fetchPresenceCount(): Promise<number | null> {
-  const r = await fetch(`${API}/api/presence/active`);
+  const r = await fetch(`${API}/api/presence/count`);
   if (!r.ok) return null;
   const d = await r.json();
-  return typeof d.count === "number" ? d.count : (d.players?.length ?? 0);
+  return typeof d.count === "number" ? d.count : 0;
 }
 
 let count = 0;

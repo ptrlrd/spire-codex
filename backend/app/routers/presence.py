@@ -13,6 +13,8 @@ import threading
 import time
 
 from fastapi import APIRouter, HTTPException, Request, Response
+from fastapi.encoders import jsonable_encoder
+from fastapi.responses import JSONResponse
 from starlette.concurrency import run_in_threadpool
 
 from ..services import cache as app_cache
@@ -899,6 +901,15 @@ _ROSTER_TTL_SECONDS = 5
 _roster_lock = threading.Lock()
 
 
+_ROSTER_HEADERS = {"Cache-Control": f"public, max-age={_ROSTER_TTL_SECONDS}"}
+
+
+def _cached_roster(body) -> Response:
+    return Response(
+        content=body, media_type="application/json", headers=_ROSTER_HEADERS
+    )
+
+
 @router.get("/active")
 def get_active(limit: int = 50, preview: bool = False):
     """Public roster of live runs, competitive runs first, then deepest first.
@@ -907,13 +918,13 @@ def get_active(limit: int = 50, preview: bool = False):
     _require_mongo()
     limit = max(1, min(limit, 100))
     key = f"presence:roster:{limit}:{int(preview)}"
-    cached = app_cache.get_json(key)
-    if isinstance(cached, dict):
-        return cached
+    cached = app_cache.get_raw(key)
+    if cached:
+        return _cached_roster(cached)
     with _roster_lock:
-        cached = app_cache.get_json(key)
-        if isinstance(cached, dict):
-            return cached
+        cached = app_cache.get_raw(key)
+        if cached:
+            return _cached_roster(cached)
         from ..services import presence_db
 
         players = presence_db.active(limit, preview)
@@ -922,7 +933,7 @@ def get_active(limit: int = 50, preview: bool = False):
         _enrich_twitch(players)
         out = {"count": len(players), "players": players}
         app_cache.set_json(key, out, ttl_seconds=_ROSTER_TTL_SECONDS)
-    return out
+    return JSONResponse(content=jsonable_encoder(out), headers=_ROSTER_HEADERS)
 
 
 @router.get("/count")

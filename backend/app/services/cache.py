@@ -188,6 +188,25 @@ def get_json(key: str) -> Any:
     return value
 
 
+def get_raw(key: str) -> bytes | str | None:
+    """The stored JSON text for `key` without decoding it, for handlers that
+    send a cached body straight back out."""
+    client = _get_client()
+    if client is None:
+        return None
+    ns = _namespace(key)
+    try:
+        raw = client.get(key)
+    except Exception:
+        cache_errors.labels(namespace=ns, operation="get").inc()
+        return None
+    if raw is None:
+        cache_misses.labels(namespace=ns).inc()
+        return None
+    cache_hits.labels(namespace=ns).inc()
+    return raw
+
+
 def set_json(key: str, value: Any, ttl_seconds: int) -> None:
     """Store `value` under `key` for `ttl_seconds`. No-ops on any failure."""
     client = _get_client()
