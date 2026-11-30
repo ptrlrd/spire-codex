@@ -8,6 +8,7 @@ import { DEFAULT_BRACKET } from "./bracket";
 import { parseGridView } from "./prefs";
 import { KINDS } from "./kinds";
 import { loadGrid } from "./load";
+import { packGrid } from "./pack";
 import StatsGrid from "./StatsGrid";
 import type { GridKind } from "./types";
 
@@ -107,7 +108,7 @@ export async function GridPage({
   return (
     <>
       <JsonLd data={jsonLd} />
-      <StatsGrid data={data} />
+      <StatsGrid data={packGrid(data)} />
     </>
   );
 }

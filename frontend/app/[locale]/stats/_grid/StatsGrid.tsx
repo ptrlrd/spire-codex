@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useMemo, useRef, useState } from "react";
+import { memo, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Link, useRouter } from "@/i18n/navigation";
 import type { NumberFormatter } from "@/lib/number-format";
 import { useT, useGameLocale, useFormatNumber } from "@/lib/i18n";
@@ -33,7 +33,9 @@ import {
   matchGridQuery,
   parseGridQuery,
 } from "@/lib/grid-query";
-import type { GridData, GridRow } from "./types";
+import { unpackRows, usesCharacterRows, type GridPayload } from "./pack";
+import { countGroupRows, takeGroups, useMountedRows } from "./progressive";
+import type { GridRow } from "./types";
 import { CHARACTER_ORDER } from "@/lib/character-order";
 import "@/app/stats-grid.css";
 
@@ -72,25 +74,17 @@ const PHONE_THIRD: ColKey[] = [
 function LiftBar({ value, scale }: { value: number | null; scale: number }) {
   const width =
     value === null ? 0 : Math.min(50, (Math.abs(value) / scale) * 50);
+  const sign =
+    value === null || value === 0 ? undefined : value > 0 ? "pos" : "neg";
   return (
     <span
       aria-hidden
-      className="sg-bar-track relative h-2 w-16 shrink-0 rounded-full bg-[var(--border-subtle)]"
-    >
-      {value !== null && value !== 0 && (
-        <span
-          className={`absolute inset-y-0 ${
-            value > 0 ? "rounded-r-full bg-success" : "rounded-l-full bg-danger"
-          }`}
-          style={
-            value > 0
-              ? { left: "50%", width: `${width}%` }
-              : { right: "50%", width: `${width}%` }
-          }
-        />
-      )}
-      <span className="absolute -inset-y-1 left-1/2 w-px bg-[var(--text-muted)]" />
-    </span>
+      data-sign={sign}
+      className="sg-bar-track sg-lift relative h-2 w-16 shrink-0 rounded-full bg-[var(--border-subtle)]"
+      style={
+        sign ? ({ "--sg-fill": `${width}%` } as React.CSSProperties) : undefined
+      }
+    />
   );
 }
 
@@ -251,7 +245,20 @@ function cap(s: string): string {
   return s ? s.charAt(0).toUpperCase() + s.slice(1) : s;
 }
 
-export default function StatsGrid({ data }: { data: GridData }) {
+interface RowCtx {
+  t: ReturnType<typeof useT>;
+  labels: Map<string, string>;
+  fmtN: NumberFormatter;
+  bp: string;
+  grouped: boolean;
+  liftScale: number;
+  phoneThird: ColKey | undefined;
+  toggleOpen: (key: string) => void;
+  showPreview: (e: React.MouseEvent<HTMLElement>, r: GridRow) => void;
+  hidePreview: () => void;
+}
+
+export default function StatsGrid({ data }: { data: GridPayload }) {
   const { kind, totals, bracket, character } = data;
   const cfg = KINDS[kind];
   const t = useT();
@@ -260,12 +267,9 @@ export default function StatsGrid({ data }: { data: GridData }) {
   const lang = useGameLocale();
   const betaRenderVersion = useBetaRenderVersion();
   const router = useRouter();
-  const byCharacter =
-    kind === "cards" &&
-    !character &&
-    data.by === "character" &&
-    !!data.byCharacter;
-  const rows = byCharacter && data.byCharacter ? data.byCharacter : data.rows;
+  const byCharacter = usesCharacterRows(data);
+  const packed = byCharacter && data.byCharacter ? data.byCharacter : data.rows;
+  const rows = useMemo(() => unpackRows(packed), [packed]);
   const offColorActive = kind === "cards" && (!!character || byCharacter);
   const [search, setSearch] = useState(data.query);
   const [helpOpen, setHelpOpen] = useState(false);
@@ -303,31 +307,35 @@ export default function StatsGrid({ data }: { data: GridData }) {
   } | null>(null);
 
   const hasWins = rows.some((r) => r.wins !== null);
-  const columns: Column[] = orderColumns(
-    cfg.columns.filter((key) => (key === "wl" ? hasWins : true)),
-    order,
-  ).map((key) => ({
-    key,
-    ...COLUMN_DEFS[key],
-    label:
-      key === "name"
-        ? cfg.nameLabel
-        : key === "n"
-          ? cfg.nLabel
-          : key === "offered"
-            ? cfg.offeredLabel
-            : COLUMN_DEFS[key].label,
-    title:
-      key === "name"
-        ? cfg.nameTitle
-        : key === "n"
-          ? cfg.nTitle
-          : key === "offered"
-            ? cfg.offeredTitle
-            : key === "share" && cfg.shareTitle
-              ? cfg.shareTitle
-              : COLUMN_DEFS[key].title,
-  }));
+  const columns: Column[] = useMemo(
+    () =>
+      orderColumns(
+        cfg.columns.filter((key) => (key === "wl" ? hasWins : true)),
+        order,
+      ).map((key) => ({
+        key,
+        ...COLUMN_DEFS[key],
+        label:
+          key === "name"
+            ? cfg.nameLabel
+            : key === "n"
+              ? cfg.nLabel
+              : key === "offered"
+                ? cfg.offeredLabel
+                : COLUMN_DEFS[key].label,
+        title:
+          key === "name"
+            ? cfg.nameTitle
+            : key === "n"
+              ? cfg.nTitle
+              : key === "offered"
+                ? cfg.offeredTitle
+                : key === "share" && cfg.shareTitle
+                  ? cfg.shareTitle
+                  : COLUMN_DEFS[key].title,
+      })),
+    [cfg, hasWins, order],
+  );
 
   const groups = useMemo(() => {
     if (cfg.groupFilter === "color") return CARD_COLORS;
@@ -500,13 +508,16 @@ export default function StatsGrid({ data }: { data: GridData }) {
     sortKey !== "name" && sortKey !== "lift" && sortKey !== "winRate"
       ? sortKey
       : PHONE_THIRD.find((k) => cfg.columns.includes(k));
-  const toggleOpen = (key: string) =>
-    setOpen((prev) => {
-      const next = new Set(prev);
-      if (next.has(key)) next.delete(key);
-      else next.add(key);
-      return next;
-    });
+  const toggleOpen = useCallback(
+    (key: string) =>
+      setOpen((prev) => {
+        const next = new Set(prev);
+        if (next.has(key)) next.delete(key);
+        else next.add(key);
+        return next;
+      }),
+    [],
+  );
   const hiddenCount = rows.filter((r) => r.n < HIDDEN_SAMPLE).length;
   const waxCount = rows.filter((r) => r.wax).length;
   const upgradedCount = rows.filter((r) => r.upgraded).length;
@@ -726,28 +737,33 @@ export default function StatsGrid({ data }: { data: GridData }) {
     );
   };
 
-  const showPreview = (e: React.MouseEvent<HTMLElement>, r: GridRow) => {
-    if (!cfg.preview) return;
-    const box = e.currentTarget.getBoundingClientRect();
-    const W = 180;
-    const H = 250;
-    const left =
-      box.right + 12 + W <= window.innerWidth
-        ? box.right + 12
-        : box.left - W - 12;
-    const top = Math.min(
-      Math.max(8, box.top + box.height / 2 - H / 2),
-      window.innerHeight - H - 8,
-    );
-    setPreview({
-      id: r.id,
-      upgraded: r.upgraded,
-      beta: r.beta,
-      art: r.imageUrl,
-      top,
-      left,
-    });
-  };
+  const canPreview = cfg.preview;
+  const showPreview = useCallback(
+    (e: React.MouseEvent<HTMLElement>, r: GridRow) => {
+      if (!canPreview) return;
+      const box = e.currentTarget.getBoundingClientRect();
+      const W = 180;
+      const H = 250;
+      const left =
+        box.right + 12 + W <= window.innerWidth
+          ? box.right + 12
+          : box.left - W - 12;
+      const top = Math.min(
+        Math.max(8, box.top + box.height / 2 - H / 2),
+        window.innerHeight - H - 8,
+      );
+      setPreview({
+        id: r.id,
+        upgraded: r.upgraded,
+        beta: r.beta,
+        art: r.imageUrl,
+        top,
+        left,
+      });
+    },
+    [canPreview],
+  );
+  const hidePreview = useCallback(() => setPreview(null), []);
 
   const cohort = cohortLabel(bracket, t, character);
   const scoreBaseline = totals.baselineWinRate;
@@ -761,291 +777,56 @@ export default function StatsGrid({ data }: { data: GridData }) {
       ? (totals.totalWins / totals.totalSeats) * 100
       : null;
 
-  const stat = (col: Column) => ({
-    "data-col": col.key,
-    "data-label": t(col.label),
-    "data-primary":
-      col.key === "lift" || col.key === "winRate" || col.key === phoneThird
-        ? ""
-        : undefined,
-  });
-  const expander = (r: GridRow) => (
-    <button
-      type="button"
-      onClick={() => toggleOpen(r.key)}
-      aria-label={t("Details")}
-      aria-expanded={open.has(r.key)}
-      className="ml-auto flex h-11 w-11 shrink-0 items-center justify-center rounded-lg text-base text-[var(--text-secondary)] sm:hidden"
-    >
-      {open.has(r.key) ? "▴" : "▾"}
-    </button>
-  );
-  const rank = (index: number) => (
-    <span className="w-7 shrink-0 text-right text-xs tabular-nums text-[var(--text-muted)] sm:hidden">
-      {index + 1}
-    </span>
-  );
-  const cell = (col: Column, r: GridRow, index: number) => {
-    switch (col.key) {
-      case "name":
-        if (r.playedBy)
-          return (
-            <td
-              key={col.key}
-              data-col="name"
-              className={`px-3 py-1 ${r.parent ? "sm:pl-6" : ""}`}
-              onMouseEnter={(e) => showPreview(e, r)}
-              onMouseLeave={() => setPreview(null)}
-            >
-              <div className="flex min-h-11 items-center gap-2 sm:min-h-0">
-                {rank(index)}
-                <div className="flex min-w-0 flex-wrap items-center gap-x-2">
-                  <span className="inline-flex items-center gap-1.5">
-                    {r.href ? (
-                      <Link
-                        prefetch={false}
-                        href={`${bp}${r.href}`}
-                        className={`font-medium hover:underline ${colorTextClass(r.playedBy)}`}
-                      >
-                        {r.name}
-                      </Link>
-                    ) : (
-                      <span
-                        className={`font-medium ${colorTextClass(r.playedBy)}`}
-                      >
-                        {r.name}
-                      </span>
-                    )}
-                    {r.beta && <BetaBadge />}
-                  </span>
-                  <span className="inline-flex items-center gap-1 text-xs text-[var(--text-muted)]">
-                    <img
-                      src={imageUrl(
-                        `/static/images/characters/character_icon_${r.playedBy.toLowerCase()}.webp`,
-                      )}
-                      alt=""
-                      width={16}
-                      height={16}
-                      loading="lazy"
-                      className="h-4 w-4 rounded-sm"
-                    />
-                    {t(cap(r.playedBy.toLowerCase()))}
-                  </span>
-                </div>
-                {expander(r)}
-              </div>
-            </td>
-          );
-        if (cfg.grouped)
-          return (
-            <td
-              key={col.key}
-              data-col="name"
-              className="px-3 py-1 text-[var(--text-primary)] sm:pl-6"
-              title={r.hint ?? undefined}
-            >
-              <div className="flex min-h-11 items-center gap-2 sm:min-h-0">
-                {rank(index)}
-                <span className="min-w-0">
-                  {r.sub || r.name}
-                  {r.subNote && (
-                    <span className="ml-1 text-xs text-[var(--text-muted)]">
-                      · {r.subNote}
-                    </span>
-                  )}
-                </span>
-                {expander(r)}
-              </div>
-            </td>
-          );
-        return (
-          <td
-            key={col.key}
-            data-col="name"
-            className="px-3 py-1"
-            onMouseEnter={(e) => showPreview(e, r)}
-            onMouseLeave={() => setPreview(null)}
-          >
-            <div className="flex min-h-11 items-center gap-2 sm:min-h-0">
-              {rank(index)}
-              <div className="flex min-w-0 flex-wrap items-center gap-x-2">
-                {r.href ? (
-                  <Link
-                    prefetch={false}
-                    href={`${bp}${r.href}`}
-                    className={`font-medium hover:underline ${
-                      r.color ? colorTextClass(r.color) : ""
-                    }`}
-                  >
-                    {r.name}
-                  </Link>
-                ) : (
-                  <span className="font-medium">{r.name}</span>
-                )}
-                {r.beta && <BetaBadge />}
-                {r.sub && (
-                  <span className="text-xs text-[var(--text-muted)]">
-                    {r.sub}
-                  </span>
-                )}
-              </div>
-              {expander(r)}
-            </div>
-          </td>
-        );
-      case "score":
-        return (
-          <td
-            key={col.key}
-            {...stat(col)}
-            className="sg-stat px-3 py-1.5 text-right tabular-nums"
-          >
-            <span className="font-medium">{r.score ?? "–"}</span>
-          </td>
-        );
-      case "elo":
-        return (
-          <td
-            key={col.key}
-            {...stat(col)}
-            className="sg-stat px-3 py-1.5 text-right tabular-nums font-semibold text-[var(--accent-gold)]"
-          >
-            {r.elo === null ? "–" : Math.round(r.elo)}
-          </td>
-        );
-      case "winRate":
-        return (
-          <td
-            key={col.key}
-            {...stat(col)}
-            className="sg-stat px-3 py-1.5 text-right tabular-nums"
-            title={
-              r.winRateCi
-                ? t("95% interval: {lo} to {hi}", {
-                    lo: r.winRateCi[0].toFixed(1),
-                    hi: r.winRateCi[1].toFixed(1),
-                  })
-                : undefined
-            }
-          >
-            {pct(r.winRate)}
-          </td>
-        );
-      case "lift":
-        return (
-          <td
-            key={col.key}
-            {...stat(col)}
-            className={`sg-stat px-3 py-1.5 text-right tabular-nums ${
-              r.lift === null
-                ? "text-[var(--text-muted)]"
-                : r.lift > 0
-                  ? "text-success"
-                  : r.lift < 0
-                    ? "text-danger"
-                    : ""
-            }`}
-            title={
-              r.liftN
-                ? t("{n} seats with a known player baseline", { n: r.liftN })
-                : undefined
-            }
-          >
-            <span className="sg-bar-wrap inline-flex items-center justify-end gap-2">
-              <LiftBar value={r.lift} scale={liftScale} />
-              <span className="sg-bar-num w-11 font-semibold">
-                {pts(r.lift)}
-              </span>
-            </span>
-          </td>
-        );
-      case "share":
-        return (
-          <td
-            key={col.key}
-            {...stat(col)}
-            className="sg-stat px-3 py-1 text-right tabular-nums"
-          >
-            <span className="sg-bar-wrap inline-flex items-center justify-end gap-2">
-              <span className="sg-bar-track h-1.5 w-16 overflow-hidden rounded-full bg-[var(--border-subtle)]">
-                <span
-                  className="block h-full rounded-full bg-[var(--accent-gold)]/70"
-                  style={{
-                    width: `${Math.max(0, Math.min(100, r.share ?? 0))}%`,
-                  }}
-                />
-              </span>
-              <span className="sg-bar-num w-12">{pct(r.share)}</span>
-            </span>
-          </td>
-        );
-      case "pickRate":
-      case "holdRate":
-      case "useRate":
-      case "buyRate":
-      case "lowHpShare":
-        return (
-          <td
-            key={col.key}
-            {...stat(col)}
-            className="sg-stat px-3 py-1.5 text-right tabular-nums"
-          >
-            {pct(r[col.key])}
-          </td>
-        );
-      case "n":
-        return (
-          <td
-            key={col.key}
-            {...stat(col)}
-            className="sg-stat px-3 py-1.5 text-right tabular-nums text-[var(--text-secondary)]"
-          >
-            {int(r.n, fmtN)}
-          </td>
-        );
-      case "offered":
-      case "picked":
-        return (
-          <td
-            key={col.key}
-            {...stat(col)}
-            className="sg-stat px-3 py-1.5 text-right tabular-nums text-[var(--text-muted)]"
-          >
-            {int(r[col.key], fmtN)}
-          </td>
-        );
-      case "act1":
-      case "act2":
-      case "act3":
-        return (
-          <td
-            key={col.key}
-            {...stat(col)}
-            className="sg-stat px-3 py-1.5 text-right tabular-nums"
-          >
-            {pct(
-              col.key === "act1"
-                ? r.pickAct1
-                : col.key === "act2"
-                  ? r.pickAct2
-                  : r.pickAct3,
-            )}
-          </td>
-        );
-      case "wl":
-        return (
-          <td
-            key={col.key}
-            {...stat(col)}
-            className="sg-stat px-2 py-1.5 text-right tabular-nums text-xs text-[var(--text-muted)]"
-          >
-            {r.wins === null || r.losses === null
-              ? "–"
-              : `${r.wins}-${r.losses}`}
-          </td>
-        );
+  const grouping = cfg.grouped;
+  const labels = useMemo(() => {
+    const out = new Map<string, string>([["Details", t("Details")]]);
+    for (const col of columns) out.set(col.label, t(col.label));
+    for (const r of rows) {
+      if (!r.playedBy) continue;
+      const name = cap(r.playedBy.toLowerCase());
+      if (!out.has(name)) out.set(name, t(name));
     }
-  };
+    return out;
+  }, [t, columns, rows]);
+  const rowCtx: RowCtx = useMemo(
+    () => ({
+      t,
+      labels,
+      fmtN,
+      bp,
+      grouped: grouping,
+      liftScale,
+      phoneThird,
+      toggleOpen,
+      showPreview,
+      hidePreview,
+    }),
+    [
+      t,
+      labels,
+      fmtN,
+      bp,
+      grouping,
+      liftScale,
+      phoneThird,
+      toggleOpen,
+      showPreview,
+      hidePreview,
+    ],
+  );
+  const [mounted, restRef] = useMountedRows(visible.length);
+  const shownGroups = grouped ? takeGroups(grouped, mounted) : null;
+  const shownRows = grouped
+    ? null
+    : mounted >= visible.length
+      ? visible
+      : visible.slice(0, mounted);
+  const rest =
+    visible.length -
+    (shownGroups ? countGroupRows(shownGroups) : (shownRows?.length ?? 0));
+  const smallTitle = t("Small sample: fewer than {min} seats", {
+    min: SMALL_SAMPLE,
+  });
 
   const chip = (active: boolean) =>
     `sg-tap rounded-full border px-3 py-1 text-xs transition-colors ${
@@ -1425,8 +1206,8 @@ export default function StatsGrid({ data }: { data: GridData }) {
             </tr>
           </thead>
           <tbody>
-            {grouped
-              ? grouped.map((g) => (
+            {shownGroups
+              ? shownGroups.map((g) => (
                   <GroupBlock
                     key={g.key}
                     name={g.name}
@@ -1439,25 +1220,29 @@ export default function StatsGrid({ data }: { data: GridData }) {
                     }
                     rows={g.rows}
                     columns={columns}
-                    cell={cell}
-                    smallTitle={t("Small sample: fewer than {min} seats", {
-                      min: SMALL_SAMPLE,
-                    })}
+                    ctx={rowCtx}
+                    smallTitle={smallTitle}
                   />
                 ))
-              : visible.map((r, i) => (
-                  <RowGroup
+              : shownRows?.map((r, i) => (
+                  <Row
                     key={r.key}
                     index={i}
                     row={r}
                     open={open.has(r.key)}
                     columns={columns}
-                    cell={cell}
-                    smallTitle={t("Small sample: fewer than {min} seats", {
-                      min: SMALL_SAMPLE,
-                    })}
+                    ctx={rowCtx}
+                    smallTitle={smallTitle}
                   />
                 ))}
+            {rest > 0 && (
+              <tr ref={restRef} aria-hidden className="sg-rest">
+                <td
+                  colSpan={columns.length + 1}
+                  style={{ "--sg-rest": rest } as React.CSSProperties}
+                />
+              </tr>
+            )}
           </tbody>
         </table>
         {visible.length === 0 && (
@@ -1499,19 +1284,315 @@ export default function StatsGrid({ data }: { data: GridData }) {
   );
 }
 
-function RowGroup({
+function statProps(col: Column, ctx: RowCtx) {
+  return {
+    "data-col": col.key,
+    "data-label": ctx.labels.get(col.label),
+    "data-primary":
+      col.key === "lift" || col.key === "winRate" || col.key === ctx.phoneThird
+        ? ""
+        : undefined,
+  };
+}
+
+function expander(r: GridRow, open: boolean, ctx: RowCtx) {
+  return (
+    <button
+      type="button"
+      onClick={() => ctx.toggleOpen(r.key)}
+      aria-label={ctx.labels.get("Details")}
+      aria-expanded={open}
+      className="ml-auto flex h-11 w-11 shrink-0 items-center justify-center rounded-lg text-base text-[var(--text-secondary)] sm:hidden"
+    >
+      {open ? "▴" : "▾"}
+    </button>
+  );
+}
+
+function renderCell(
+  col: Column,
+  r: GridRow,
+  index: number,
+  open: boolean,
+  ctx: RowCtx,
+) {
+  const { t, fmtN, bp } = ctx;
+  switch (col.key) {
+    case "name":
+      if (r.playedBy)
+        return (
+          <td
+            key={col.key}
+            data-col="name"
+            className={`px-3 py-1 ${r.parent ? "sm:pl-6" : ""}`}
+            onMouseEnter={(e) => ctx.showPreview(e, r)}
+            onMouseLeave={ctx.hidePreview}
+          >
+            <div
+              className="sg-name flex min-h-11 items-center gap-2 sm:min-h-0"
+              data-rank={index + 1}
+            >
+              <div className="flex min-w-0 flex-wrap items-center gap-x-2">
+                <span className="inline-flex items-center gap-1.5">
+                  {r.href ? (
+                    <Link
+                      prefetch={false}
+                      href={`${bp}${r.href}`}
+                      className={`font-medium hover:underline ${colorTextClass(r.playedBy)}`}
+                    >
+                      {r.name}
+                    </Link>
+                  ) : (
+                    <span
+                      className={`font-medium ${colorTextClass(r.playedBy)}`}
+                    >
+                      {r.name}
+                    </span>
+                  )}
+                  {r.beta && <BetaBadge />}
+                </span>
+                <span className="inline-flex items-center gap-1 text-xs text-[var(--text-muted)]">
+                  <img
+                    src={imageUrl(
+                      `/static/images/characters/character_icon_${r.playedBy.toLowerCase()}.webp`,
+                    )}
+                    alt=""
+                    width={16}
+                    height={16}
+                    loading="lazy"
+                    className="h-4 w-4 rounded-sm"
+                  />
+                  {ctx.labels.get(cap(r.playedBy.toLowerCase()))}
+                </span>
+              </div>
+              {expander(r, open, ctx)}
+            </div>
+          </td>
+        );
+      if (ctx.grouped)
+        return (
+          <td
+            key={col.key}
+            data-col="name"
+            className="px-3 py-1 text-[var(--text-primary)] sm:pl-6"
+            title={r.hint ?? undefined}
+          >
+            <div
+              className="sg-name flex min-h-11 items-center gap-2 sm:min-h-0"
+              data-rank={index + 1}
+            >
+              <span className="min-w-0">
+                {r.sub || r.name}
+                {r.subNote && (
+                  <span className="ml-1 text-xs text-[var(--text-muted)]">
+                    · {r.subNote}
+                  </span>
+                )}
+              </span>
+              {expander(r, open, ctx)}
+            </div>
+          </td>
+        );
+      return (
+        <td
+          key={col.key}
+          data-col="name"
+          className="px-3 py-1"
+          onMouseEnter={(e) => ctx.showPreview(e, r)}
+          onMouseLeave={ctx.hidePreview}
+        >
+          <div
+            className="sg-name flex min-h-11 items-center gap-2 sm:min-h-0"
+            data-rank={index + 1}
+          >
+            <div className="flex min-w-0 flex-wrap items-center gap-x-2">
+              {r.href ? (
+                <Link
+                  prefetch={false}
+                  href={`${bp}${r.href}`}
+                  className={`font-medium hover:underline ${
+                    r.color ? colorTextClass(r.color) : ""
+                  }`}
+                >
+                  {r.name}
+                </Link>
+              ) : (
+                <span className="font-medium">{r.name}</span>
+              )}
+              {r.beta && <BetaBadge />}
+              {r.sub && (
+                <span className="text-xs text-[var(--text-muted)]">
+                  {r.sub}
+                </span>
+              )}
+            </div>
+            {expander(r, open, ctx)}
+          </div>
+        </td>
+      );
+    case "score":
+      return (
+        <td
+          key={col.key}
+          {...statProps(col, ctx)}
+          className="sg-stat px-3 py-1.5 text-right tabular-nums"
+        >
+          <span className="font-medium">{r.score ?? "–"}</span>
+        </td>
+      );
+    case "elo":
+      return (
+        <td
+          key={col.key}
+          {...statProps(col, ctx)}
+          className="sg-stat px-3 py-1.5 text-right tabular-nums font-semibold text-[var(--accent-gold)]"
+        >
+          {r.elo === null ? "–" : Math.round(r.elo)}
+        </td>
+      );
+    case "winRate":
+      return (
+        <td
+          key={col.key}
+          {...statProps(col, ctx)}
+          className="sg-stat px-3 py-1.5 text-right tabular-nums"
+          title={
+            r.winRateCi
+              ? t("95% interval: {lo} to {hi}", {
+                  lo: r.winRateCi[0].toFixed(1),
+                  hi: r.winRateCi[1].toFixed(1),
+                })
+              : undefined
+          }
+        >
+          {pct(r.winRate)}
+        </td>
+      );
+    case "lift":
+      return (
+        <td
+          key={col.key}
+          {...statProps(col, ctx)}
+          className={`sg-stat px-3 py-1.5 text-right tabular-nums ${
+            r.lift === null
+              ? "text-[var(--text-muted)]"
+              : r.lift > 0
+                ? "text-success"
+                : r.lift < 0
+                  ? "text-danger"
+                  : ""
+          }`}
+          title={
+            r.liftN
+              ? t("{n} seats with a known player baseline", { n: r.liftN })
+              : undefined
+          }
+        >
+          <span className="sg-bar-wrap inline-flex items-center justify-end gap-2">
+            <LiftBar value={r.lift} scale={ctx.liftScale} />
+            <span className="sg-bar-num w-11 font-semibold">{pts(r.lift)}</span>
+          </span>
+        </td>
+      );
+    case "share":
+      return (
+        <td
+          key={col.key}
+          {...statProps(col, ctx)}
+          className="sg-stat px-3 py-1 text-right tabular-nums"
+        >
+          <span className="sg-bar-wrap inline-flex items-center justify-end gap-2">
+            <span className="sg-bar-track h-1.5 w-16 overflow-hidden rounded-full bg-[var(--border-subtle)]">
+              <span
+                className="block h-full rounded-full bg-[var(--accent-gold)]/70"
+                style={{
+                  width: `${Math.max(0, Math.min(100, r.share ?? 0))}%`,
+                }}
+              />
+            </span>
+            <span className="sg-bar-num w-12">{pct(r.share)}</span>
+          </span>
+        </td>
+      );
+    case "pickRate":
+    case "holdRate":
+    case "useRate":
+    case "buyRate":
+    case "lowHpShare":
+      return (
+        <td
+          key={col.key}
+          {...statProps(col, ctx)}
+          className="sg-stat px-3 py-1.5 text-right tabular-nums"
+        >
+          {pct(r[col.key])}
+        </td>
+      );
+    case "n":
+      return (
+        <td
+          key={col.key}
+          {...statProps(col, ctx)}
+          className="sg-stat px-3 py-1.5 text-right tabular-nums text-[var(--text-secondary)]"
+        >
+          {int(r.n, fmtN)}
+        </td>
+      );
+    case "offered":
+    case "picked":
+      return (
+        <td
+          key={col.key}
+          {...statProps(col, ctx)}
+          className="sg-stat px-3 py-1.5 text-right tabular-nums text-[var(--text-muted)]"
+        >
+          {int(r[col.key], fmtN)}
+        </td>
+      );
+    case "act1":
+    case "act2":
+    case "act3":
+      return (
+        <td
+          key={col.key}
+          {...statProps(col, ctx)}
+          className="sg-stat px-3 py-1.5 text-right tabular-nums"
+        >
+          {pct(
+            col.key === "act1"
+              ? r.pickAct1
+              : col.key === "act2"
+                ? r.pickAct2
+                : r.pickAct3,
+          )}
+        </td>
+      );
+    case "wl":
+      return (
+        <td
+          key={col.key}
+          {...statProps(col, ctx)}
+          className="sg-stat px-2 py-1.5 text-right tabular-nums text-xs text-[var(--text-muted)]"
+        >
+          {r.wins === null || r.losses === null ? "–" : `${r.wins}-${r.losses}`}
+        </td>
+      );
+  }
+}
+
+const Row = memo(function Row({
   index,
   row,
   open,
   columns,
-  cell,
+  ctx,
   smallTitle,
 }: {
   index: number;
   row: GridRow;
   open: boolean;
   columns: Column[];
-  cell: (col: Column, r: GridRow, index: number) => React.ReactNode;
+  ctx: RowCtx;
   smallTitle: string;
 }) {
   const small = row.n < SMALL_SAMPLE;
@@ -1524,19 +1605,19 @@ function RowGroup({
       <td className="sg-rank px-2 py-1.5 text-right tabular-nums text-[var(--text-muted)]">
         {index + 1}
       </td>
-      {columns.map((col) => cell(col, row, index))}
+      {columns.map((col) => renderCell(col, row, index, open, ctx))}
     </tr>
   );
-}
+});
 
-function GroupBlock({
+const GroupBlock = memo(function GroupBlock({
   name,
   href,
   open,
   totalLabel,
   rows,
   columns,
-  cell,
+  ctx,
   smallTitle,
 }: {
   name: string;
@@ -1545,7 +1626,7 @@ function GroupBlock({
   totalLabel: string;
   rows: GridRow[];
   columns: Column[];
-  cell: (col: Column, r: GridRow, index: number) => React.ReactNode;
+  ctx: RowCtx;
   smallTitle: string;
 }) {
   return (
@@ -1575,16 +1656,16 @@ function GroupBlock({
         </td>
       </tr>
       {rows.map((r, i) => (
-        <RowGroup
+        <Row
           key={r.key}
           index={i}
           row={r}
           open={open.has(r.key)}
           columns={columns}
-          cell={cell}
+          ctx={ctx}
           smallTitle={smallTitle}
         />
       ))}
     </>
   );
-}
+});
