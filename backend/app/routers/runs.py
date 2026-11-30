@@ -1607,6 +1607,7 @@ def my_picks(request: Request, response: Response):
     if not auth_header.lower().startswith("bearer "):
         raise HTTPException(status_code=401, detail="auth required")
     from ..services.auth_jwt import decode_token
+    from ..services import player_stats_cache
     from ..services.runs_db_mongo import get_user_picks
 
     claims = decode_token(auth_header[7:].strip())
@@ -1615,13 +1616,11 @@ def my_picks(request: Request, response: Response):
         raise HTTPException(status_code=401, detail="invalid token")
 
     response.headers["Cache-Control"] = "private, max-age=60"
-    cache_key = f"user_picks:{steam_id}"
-    cached = app_cache.get_json(cache_key)
-    if isinstance(cached, dict):
-        return cached
-    out = get_user_picks(steam_id)
-    app_cache.set_json(cache_key, out, ttl_seconds=60)
-    return out
+    return player_stats_cache.cached(
+        player_stats_cache.steam_key(steam_id),
+        "picks",
+        lambda: get_user_picks(steam_id),
+    )
 
 
 def _metrics_response(

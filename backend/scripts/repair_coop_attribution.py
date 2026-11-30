@@ -87,6 +87,7 @@ def main() -> int:
     coll = _get_collection()
     counts: Counter = Counter()
     touched_users: set[str] = set()
+    touched_steam: set[str] = set()
     accounts: dict[str, dict | None] = {}
     users: dict[str, dict | None] = {}
 
@@ -165,6 +166,7 @@ def main() -> int:
                     touched_users.add(str(doc["user_id"]))
                 if new_acct:
                     touched_users.add(str(new_acct["_id"]))
+                touched_steam.update(s for s in (doc_sid, owner_sid) if s)
                 ops: dict = {"$set": update}
                 damage = doc.get("damage")
                 uploader_sid = doc_sid or acct_sid
@@ -213,6 +215,7 @@ def main() -> int:
                     )
                     touched_users.add(str(owner_acct["_id"]))
             if fill:
+                touched_steam.add(owner_sid)
                 counts["filled"] += 1
                 writes.append(UpdateOne({"_id": doc["_id"]}, {"$set": fill}))
             else:
@@ -237,6 +240,14 @@ def main() -> int:
             pending = []
     if pending:
         flush(pending)
+
+    if args.apply:
+        from app.services import player_stats_cache
+
+        for sid in touched_steam:
+            player_stats_cache.forget(steam_id=sid)
+        for uid in touched_users:
+            player_stats_cache.forget(user_id=uid)
 
     if args.apply and touched_users:
         from app.services.user_insights import invalidate_user_insights

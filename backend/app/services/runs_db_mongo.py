@@ -60,6 +60,7 @@ from pymongo.errors import (
 
 from ..metrics import count_budget_timeouts, db_operations, db_operation_duration
 from . import cache as app_cache
+from . import player_stats_cache
 from .game_modes import is_custom_run
 from .official_content import LIVE_CAST
 
@@ -613,6 +614,7 @@ def attribute_run_to(run_hash: str, user: dict, coll=None) -> bool:
     owned = str(after.get("user_id") or "") == str(owner_set["user_id"])
     if owned:
         forget_shared_run(run_hash)
+        player_stats_cache.forget(user_id=user["_id"], steam_id=sid)
     return owned
 
 
@@ -784,6 +786,8 @@ def submit_run(
                     replace=fresh,
                     seed_path=None if fresh else run_file,
                 )
+
+    player_stats_cache.forget(user_id=linked_user_id, steam_id=steam_id)
 
     for result, (owner_id, owner_name) in zip(results, owners):
         if owner_id is not None and result.get("success"):
@@ -1445,6 +1449,7 @@ def backfill_user_runs(
         {"$set": update},
     )
     if result.modified_count:
+        player_stats_cache.forget(user_id=user_id, steam_id=steam_id)
         try:
             from .user_insights import invalidate_user_insights, note_profile_activity
 
@@ -1746,6 +1751,7 @@ def claim_runs(username: str, hashes: list[str]) -> dict:
             {"$set": update, "$unset": _HINT_UNSET},
         )
         forget_shared_run(*unclaimed)
+        player_stats_cache.forget(user_id=(owner or {}).get("_id"), steam_id=owner_sid)
         if owner:
             try:
                 from .user_insights import (
@@ -3284,7 +3290,15 @@ def set_run_hidden(run_hash: str, hidden: bool, reason: str | None = None) -> di
     rows = list(
         coll.find(
             query,
-            {"hidden": 1, "character": 1, "win": 1, "was_abandoned": 1, "ascension": 1},
+            {
+                "hidden": 1,
+                "character": 1,
+                "win": 1,
+                "was_abandoned": 1,
+                "ascension": 1,
+                "user_id": 1,
+                "steam_id": 1,
+            },
         )
     )
     if hidden:
@@ -3299,6 +3313,7 @@ def set_run_hidden(run_hash: str, hidden: bool, reason: str | None = None) -> di
             bump_stats_counters(row, -1 if hidden else 1)
     hashes = sorted({run_hash, *(str(r["_id"]) for r in rows if r.get("_id"))})
     evict_run_pages(hashes)
+    player_stats_cache.forget_owners(rows)
     return {
         "matched": result.matched_count,
         "modified": result.modified_count,
@@ -4090,6 +4105,28 @@ def _global_wins_ahead(coll, run_time: int) -> int:
     return ahead
 
 
+def _fastest_win_time(coll, steam_id: str, seed: str | None = None) -> int | None:
+    """Run time of a player's fastest visible win, on one seed or overall.
+    None when they have no such win."""
+    query: dict = {
+        "win": {"$in": [True, 1]},
+        "hidden": {"$ne": True},
+        "steam_id": steam_id,
+    }
+    if seed is not None:
+        query["seed"] = seed
+
+    def find() -> int | None:
+        doc = coll.find_one(query, {"run_time": 1}, sort=[("run_time", 1)])
+        return doc.get("run_time", 0) if doc else None
+
+    return player_stats_cache.cached(
+        player_stats_cache.steam_key(steam_id),
+        "best_win" if seed is None else f"seed_win:{seed}",
+        find,
+    )
+
+
 @_instrument("seed_rank_for")
 def seed_rank_for(steam_id: str | None, seed: str, run_hash: str | None = None) -> dict:
     """The mod's seed + global standing (F9 panel and post-run card).
@@ -4110,37 +4147,24 @@ def seed_rank_for(steam_id: str | None, seed: str, run_hash: str | None = None) 
     global_rank = None
     percentile = None
     if steam_id:
-        mine = coll.find_one(
-            {
-                "seed": seed,
-                "win": {"$in": [True, 1]},
-                "hidden": {"$ne": True},
-                "steam_id": steam_id,
-            },
-            {"run_time": 1},
-            sort=[("run_time", 1)],
-        )
-        if mine:
+        mine = _fastest_win_time(coll, steam_id, seed)
+        if mine is not None:
             seed_rank = (
                 _count_visible(
                     coll,
                     {
                         "seed": seed,
                         "win": {"$in": [True, 1]},
-                        "run_time": {"$lt": mine.get("run_time", 0)},
+                        "run_time": {"$lt": mine},
                     },
                 )
                 + 1
             )
 
-        best = coll.find_one(
-            {"win": {"$in": [True, 1]}, "hidden": {"$ne": True}, "steam_id": steam_id},
-            {"run_time": 1},
-            sort=[("run_time", 1)],
-        )
+        best = _fastest_win_time(coll, steam_id)
         global_total = _global_win_total(coll)
-        if best and global_total:
-            global_rank = _global_wins_ahead(coll, best.get("run_time", 0)) + 1
+        if best is not None and global_total:
+            global_rank = _global_wins_ahead(coll, best) + 1
             global_total = max(global_total, global_rank)
             percentile = round(global_rank * 100.0 / global_total, 1)
     else:
@@ -4205,12 +4229,46 @@ def count_user_runs(user_id: str) -> int:
         return 0
 
 
-@_instrument("get_user_run_rows")
+def _encode_run_rows(rows: list[dict]) -> list[dict]:
+    return [
+        {
+            k: {"$date": v.isoformat()} if isinstance(v, datetime) else v
+            for k, v in row.items()
+        }
+        for row in rows
+    ]
+
+
+def _is_date(value) -> bool:
+    return isinstance(value, dict) and set(value) == {"$date"}
+
+
+def _decode_run_rows(rows: list[dict]) -> list[dict]:
+    return [
+        {
+            k: datetime.fromisoformat(v["$date"]) if _is_date(v) else v
+            for k, v in row.items()
+        }
+        for row in rows
+    ]
+
+
 def get_user_run_rows(user_id: str, limit: int = 2000) -> list[dict]:
     """One account's claimed run rows (newest first) for the profile insights
     walk: just the fields the community-stats accumulator needs per run.
     Hidden and deleted runs stay out so a moderated or removed run can't feed
     someone's personal stats."""
+    return player_stats_cache.cached(
+        player_stats_cache.user_key(user_id),
+        f"run_rows:{max(1, limit)}",
+        lambda: _find_user_run_rows(user_id, limit),
+        encode=_encode_run_rows,
+        decode=_decode_run_rows,
+    )
+
+
+@_instrument("get_user_run_rows")
+def _find_user_run_rows(user_id: str, limit: int) -> list[dict]:
     from bson import ObjectId
 
     coll = _get_collection()
@@ -4245,7 +4303,85 @@ def get_user_run_rows(user_id: str, limit: int = 2000) -> list[dict]:
     return rows
 
 
+_SLICE_AXES = {
+    "character": "$character",
+    "ascension": "$ascension",
+    "build_id": "$build_id",
+    "player_count": "$player_count",
+}
+
+
+def _slice_matches(
+    axes: list,
+    character: str | None,
+    ascension: int | None,
+    version: str | None,
+    players: int | None,
+) -> bool:
+    """Whether a slice's (character, ascension, build_id, player_count)
+    belongs to the requested filters; the same exact-match rules the Mongo
+    $match used when it ran per slice."""
+    stored_character, stored_ascension, stored_build, stored_players = axes
+    if character and stored_character not in (
+        character,
+        f"CHARACTER.{character}",
+        character.lower(),
+        f"character.{character.lower()}",
+    ):
+        return False
+    if ascension is not None and stored_ascension != ascension:
+        return False
+    if version and stored_build != version:
+        return False
+    if players is not None and stored_players != players:
+        return False
+    return True
+
+
+def _own_runs_match(user_id: str) -> dict:
+    from bson import ObjectId
+
+    return {
+        "user_id": ObjectId(user_id),
+        "deleted_at": None,
+        "hidden": {"$ne": True},
+    }
+
+
+def _slices(rows, entity: str, counters: tuple[str, ...]) -> list[list]:
+    """Group rows as [character, ascension, build_id, player_count,
+    {entity id: [counter, ...]}], one entry per slice."""
+    grouped: dict[tuple, dict[str, list[int]]] = {}
+    for r in rows:
+        key = r.get("_id") or {}
+        if not key.get(entity):
+            continue
+        tallies = grouped.setdefault(tuple(key.get(axis) for axis in _SLICE_AXES), {})
+        counts = tallies.setdefault(key[entity], [0] * len(counters))
+        for i, counter in enumerate(counters):
+            counts[i] += r[counter]
+    return [[*axes, tallies] for axes, tallies in grouped.items()]
+
+
 @_instrument("get_user_card_pick_tallies")
+def _user_card_pick_slices(user_id: str) -> list[list]:
+    rows = _get_collection().aggregate(
+        [
+            {"$match": _own_runs_match(user_id)},
+            {"$unwind": "$card_choices"},
+            {
+                "$group": {
+                    "_id": {"card": "$card_choices.card_id", **_SLICE_AXES},
+                    "offered": {"$sum": 1},
+                    "picked": {"$sum": {"$cond": ["$card_choices.was_picked", 1, 0]}},
+                }
+            },
+        ],
+        allowDiskUse=True,
+    )
+    return _slices(rows, "card", ("offered", "picked"))
+
+
 def get_user_card_pick_tallies(
     user_id: str,
     character: str | None = None,
@@ -4256,52 +4392,48 @@ def get_user_card_pick_tallies(
     """One account's card-reward offered/picked tallies across its claimed
     runs (the user_id linkage, unlike get_user_picks' submit-time steam_id).
     Keyed by card id as stored in card_choices. `character` narrows to that
-    character's runs (both bare and CHARACTER.-prefixed storage forms)."""
-    from bson import ObjectId
+    character's runs (both bare and CHARACTER.-prefixed storage forms).
 
-    match: dict = {
-        "user_id": ObjectId(user_id),
-        "deleted_at": None,
-        "hidden": {"$ne": True},
-    }
-    if character:
-        match["character"] = {
-            "$in": [
-                character,
-                f"CHARACTER.{character}",
-                character.lower(),
-                f"character.{character.lower()}",
-            ]
-        }
-    if ascension is not None:
-        match["ascension"] = ascension
-    if version:
-        match["build_id"] = version
-    if players is not None:
-        match["player_count"] = players
-    coll = _get_collection()
-    rows = coll.aggregate(
+    Every filter slice is summed from one per-player read, so the profile
+    walk's slices share a single aggregation."""
+    slices = player_stats_cache.cached(
+        player_stats_cache.user_key(user_id),
+        "card_picks",
+        lambda: _user_card_pick_slices(user_id),
+    )
+    out: dict[str, dict] = {}
+    for *axes, tallies in slices:
+        if not _slice_matches(axes, character, ascension, version, players):
+            continue
+        for card_id, (offered, picked) in tallies.items():
+            rec = out.setdefault(card_id, {"picked": 0, "offered": 0})
+            rec["picked"] += picked
+            rec["offered"] += offered
+    return out
+
+
+@_instrument("get_user_relic_run_counts")
+def _user_relic_run_slices(user_id: str) -> list[list]:
+    rows = _get_collection().aggregate(
         [
-            {"$match": match},
-            {"$unwind": "$card_choices"},
+            {"$match": _own_runs_match(user_id)},
+            {"$unwind": "$relics"},
+            {"$group": {"_id": {"run": "$_id", "relic": "$relics.id", **_SLICE_AXES}}},
             {
                 "$group": {
-                    "_id": "$card_choices.card_id",
-                    "offered": {"$sum": 1},
-                    "picked": {"$sum": {"$cond": ["$card_choices.was_picked", 1, 0]}},
+                    "_id": {
+                        "relic": "$_id.relic",
+                        **{axis: f"$_id.{axis}" for axis in _SLICE_AXES},
+                    },
+                    "runs": {"$sum": 1},
                 }
             },
         ],
         allowDiskUse=True,
     )
-    return {
-        r["_id"]: {"picked": r["picked"], "offered": r["offered"]}
-        for r in rows
-        if r.get("_id")
-    }
+    return _slices(rows, "relic", ("runs",))
 
 
-@_instrument("get_user_relic_run_counts")
 def get_user_relic_run_counts(
     user_id: str,
     character: str | None = None,
@@ -4312,39 +4444,18 @@ def get_user_relic_run_counts(
     """Distinct claimed runs containing each relic, for the profile's
     relic carry-rate comparison. `character` narrows to that character's
     runs (both storage forms, like the card tallies)."""
-    from bson import ObjectId
-
-    match: dict = {
-        "user_id": ObjectId(user_id),
-        "deleted_at": None,
-        "hidden": {"$ne": True},
-    }
-    if character:
-        match["character"] = {
-            "$in": [
-                character,
-                f"CHARACTER.{character}",
-                character.lower(),
-                f"character.{character.lower()}",
-            ]
-        }
-    if ascension is not None:
-        match["ascension"] = ascension
-    if version:
-        match["build_id"] = version
-    if players is not None:
-        match["player_count"] = players
-    coll = _get_collection()
-    rows = coll.aggregate(
-        [
-            {"$match": match},
-            {"$unwind": "$relics"},
-            {"$group": {"_id": {"run": "$_id", "relic": "$relics.id"}}},
-            {"$group": {"_id": "$_id.relic", "runs": {"$sum": 1}}},
-        ],
-        allowDiskUse=True,
+    slices = player_stats_cache.cached(
+        player_stats_cache.user_key(user_id),
+        "relic_runs",
+        lambda: _user_relic_run_slices(user_id),
     )
-    return {r["_id"]: r["runs"] for r in rows if r.get("_id")}
+    out: dict[str, int] = {}
+    for *axes, tallies in slices:
+        if not _slice_matches(axes, character, ascension, version, players):
+            continue
+        for relic_id, (runs,) in tallies.items():
+            out[relic_id] = out.get(relic_id, 0) + runs
+    return out
 
 
 @_instrument("get_user_picks")
@@ -4920,6 +5031,7 @@ def _remove_run(run: dict, guard: dict | None = None) -> bool:
     except OSError:
         logger.warning("run file delete failed for %s", run_hash, exc_info=True)
     evict_run_pages([run_hash])
+    player_stats_cache.forget_owners([run])
     return True
 
 
