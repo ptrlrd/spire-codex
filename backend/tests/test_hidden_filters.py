@@ -154,6 +154,32 @@ def test_get_run_rank_scoped_subtracts_hidden(monkeypatch):
     _assert_subtractive_pairs(fake.count_queries)
 
 
+def test_get_run_rank_scoped_reads_redis_before_mongo(monkeypatch):
+    store = {}
+    ttls = {}
+
+    def set_json(key, value, ttl_seconds):
+        store[key] = value
+        ttls[key] = ttl_seconds
+
+    monkeypatch.setattr(runs_db_mongo.app_cache, "get_json", store.get)
+    monkeypatch.setattr(runs_db_mongo.app_cache, "set_json", set_json)
+    fake = FakeColl(
+        {"win": True, "character": "SILENT", "run_time": 120}, counts=[5, 1, 40, 2]
+    )
+    monkeypatch.setattr(runs_db_mongo, "_get_collection", lambda: fake)
+    first = runs_db_mongo.get_run_rank_scoped("h2", game_mode="standard")
+    assert first == {"rank": 5, "total": 38}
+    assert len(fake.count_queries) == 4
+    assert runs_db_mongo.get_run_rank_scoped("h2", game_mode="standard") == first
+    assert len(fake.count_queries) == 4
+    assert len(fake.find_one_queries) == 1
+    runs_db_mongo.get_run_rank_scoped("h2", game_mode="standard", players="single")
+    assert len(fake.count_queries) == 8
+    runs_db_mongo.get_run_rank_scoped("h2", game_mode="daily", today_only=True)
+    assert sorted(ttls.values()) == [60, 600, 600]
+
+
 def test_seed_rank_for_stays_index_only(monkeypatch):
     fake = FakeColl(None)
     monkeypatch.setattr(runs_db_mongo, "_get_collection", lambda: fake)

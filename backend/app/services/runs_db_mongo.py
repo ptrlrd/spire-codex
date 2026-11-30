@@ -100,6 +100,7 @@ COUNT_FALLBACK_MAX_TIME_MS = 3000
 _GLOBAL_WINS_KEY = "seed_rank:global_wins"
 _GLOBAL_WINS_TTL_SECONDS = 300
 _RUN_RANK_TTL_SECONDS = 600
+_RUN_RANK_TODAY_TTL_SECONDS = 60
 
 
 def _today_daily_seed_match() -> dict:
@@ -4422,6 +4423,13 @@ def get_run_rank_scoped(
 ) -> dict:
     """Rank of a run within a scoped leaderboard. Extends get_run_rank
     with optional game_mode, players, and today-only filters."""
+    cache_key = (
+        f"run_rank_scoped:{run_hash}:{category}:{game_mode or ''}:"
+        f"{players or ''}:{int(today_only)}"
+    )
+    cached = app_cache.get_json(cache_key)
+    if isinstance(cached, dict) and "rank" in cached:
+        return cached
     coll = _get_collection()
     row = coll.find_one(
         {"_id": run_hash},
@@ -4458,7 +4466,10 @@ def get_run_rank_scoped(
 
     ahead = _count_visible(coll, ahead_q)
     total = _count_visible(coll, scope)
-    return {"rank": ahead + 1, "total": total}
+    out = {"rank": ahead + 1, "total": total}
+    ttl = _RUN_RANK_TODAY_TTL_SECONDS if today_only else _RUN_RANK_TTL_SECONDS
+    app_cache.set_json(cache_key, out, ttl_seconds=ttl)
+    return out
 
 
 @_instrument("get_win_rate_comparison")
