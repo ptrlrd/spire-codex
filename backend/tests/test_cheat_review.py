@@ -125,6 +125,15 @@ def store(monkeypatch):
             lambda row, delta=1: bumps.append((row["_id"], delta)),
         )
         monkeypatch.setattr(runs_db_mongo, "evict_run_pages", evicted.extend)
+        monkeypatch.setattr(
+            runs_db_mongo,
+            "run_histories",
+            lambda ids: {
+                h: coll.docs[h].get("map_point_history") or []
+                for h in ids
+                if h in coll.docs
+            },
+        )
         dropped: list[str] = []
         monkeypatch.setattr(
             runs_db_mongo,
@@ -356,11 +365,16 @@ def test_old_cutoff_unhide_only_takes_time_only_auto_hides(monkeypatch):
     monkeypatch.setattr(
         runs_db_mongo, "set_run_hidden", lambda h, hidden: unhidden.append(h)
     )
+    asked: list[list[str]] = []
+    monkeypatch.setattr(
+        runs_db_mongo, "run_histories", lambda ids: asked.append(list(ids)) or {}
+    )
     dry = runs_db_mongo.unhide_relaxed_time_runs()
     assert unhidden == []
     assert dry["candidates"] == 7 and dry["other_reason"] == 4
     assert dry["still_flagged"] == 1 and dry["unhidden"] == 2
     assert sorted(dry["hashes"]) == ["back", "both"]
+    assert sorted(asked[0]) == ["back", "both", "pace"]
     runs_db_mongo.unhide_relaxed_time_runs(apply=True)
     assert sorted(unhidden) == ["back", "both"]
 
@@ -509,3 +523,59 @@ def test_batches_are_bounded(admin, store):
     url = "/api/admin/cheat-review/hide"
     assert client.post(url, json={"run_hashes": []}).status_code == 422
     assert client.post(url, json={"run_hashes": ["x"] * 201}).status_code == 422
+
+
+def test_run_histories_reads_blobs_then_run_files(monkeypatch, tmp_path):
+    asked = []
+
+    class Blobs:
+        def find(self, query, projection):
+            asked.append((query, projection))
+            return [
+                {"_id": "a", "blob": {"map_point_history": [[{"rooms": []}]]}},
+                {"_id": "empty", "blob": {}},
+            ]
+
+    (tmp_path / "runs").mkdir()
+    (tmp_path / "runs" / "onfile.json").write_text('{"map_point_history": [[1]]}')
+    (tmp_path / "runs" / "broken.json").write_text("{")
+    monkeypatch.setattr(runs_db_mongo, "_blob_collection", lambda: Blobs())
+    monkeypatch.setattr(runs_db_mongo, "_data_dir", tmp_path)
+    out = runs_db_mongo.run_histories(["a", "empty", "onfile", "broken", "gone"])
+    assert out == {"a": [[{"rooms": []}]], "empty": [], "onfile": [[1]]}
+    assert asked[0][1] == {"blob.map_point_history": 1}
+
+
+def test_one_turn_boss_sweep_reads_history_from_blobs(monkeypatch):
+    one_turn = [[{"rooms": [{"room_type": "boss", "turns_taken": 1}]}]]
+    asked = {}
+
+    class Blobs:
+        def find(self, query, projection):
+            asked["blobs"] = (query, projection)
+            return [
+                {"_id": "cheat", "blob": {"map_point_history": one_turn}},
+                {"_id": "already", "blob": {"map_point_history": one_turn}},
+            ]
+
+    class Runs:
+        def find(self, query, projection):
+            asked["runs"] = (query, projection)
+            return [{"_id": "cheat", "win": True}]
+
+    hidden: list[str] = []
+    monkeypatch.setattr(runs_db_mongo, "_blob_collection", lambda: Blobs())
+    monkeypatch.setattr(runs_db_mongo, "_get_collection", lambda: Runs())
+    monkeypatch.setattr(
+        cheat_detect, "one_turn_bosses", lambda data: ["one_turn_boss:act1"]
+    )
+    monkeypatch.setattr(
+        runs_db_mongo, "set_run_hidden", lambda h, hide, reason=None: hidden.append(h)
+    )
+    out = runs_db_mongo.rehide_one_turn_boss_runs()
+    assert "blob.map_point_history" in asked["blobs"][0]
+    assert asked["blobs"][1] == {"blob.map_point_history": 1}
+    assert asked["runs"][0]["hidden"] == {"$ne": True}
+    assert "map_point_history" not in asked["runs"][1]
+    assert hidden == ["cheat"]
+    assert out["hashes"] == ["cheat"]

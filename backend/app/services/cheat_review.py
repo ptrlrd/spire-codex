@@ -319,14 +319,17 @@ def _enrich(coll, rows: list[dict]) -> None:
         d["_id"]: d
         for d in coll.find(
             {"_id": {"$in": ids}},
-            {"map_point_history": 1, "relics.id": 1, "deck.id": 1},
+            {"relics.id": 1, "deck.id": 1},
         ).max_time_ms(QUERY_MS * 2)
     }
+    from .runs_db_mongo import run_histories
+
+    histories = run_histories(ids)
     for row in rows:
         docs = [stored[h] for h in row["hashes"] if h in stored]
         if not docs:
             continue
-        history = docs[0].get("map_point_history") or []
+        history = histories.get(docs[0]["_id"]) or []
         seats = [{"relics": d.get("relics"), "deck": d.get("deck")} for d in docs]
         if row["player_count"] > 1 and len(seats) == 1:
             seats = seats * 2
