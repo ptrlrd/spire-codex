@@ -82,3 +82,11 @@ def test_digest_pipeline_only_reads_runs_that_have_the_field():
         "$match": {"steam_id": "s", "ancient_choices": {"$exists": True}}
     }
     assert stages[1] == {"$unwind": "$ancient_choices"}
+
+
+def test_upload_stores_the_digest_and_not_the_history():
+    import inspect
+
+    source = inspect.getsource(runs_db_mongo._submit_player_run)
+    assert '"map_point_history": data.get' not in source
+    assert '**history_digest(data.get("map_point_history"))' in source
