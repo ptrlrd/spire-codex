@@ -94,7 +94,7 @@ export default async function PrivacyBody({ lang }: { lang: Locale }) {
           <ul className="list-disc pl-6 space-y-1">
             <li>
               {t(
-                "No password, OAuth token, or Steam session token. Steam sign-in is one-shot OpenID; we never see your credentials.",
+                "No password, OAuth token, or Steam session token. Steam sign-in is a single OpenID check; we never see your credentials.",
               )}
             </li>
             <li>

@@ -1,5 +1,5 @@
 ---
-# One-shot Mongo install for the secondary Lightsail box.
+# One-time Mongo install for the secondary Lightsail box.
 #
 # Prereqs:
 #   - Secondary has already been resized to >=8GB Lightsail bundle.

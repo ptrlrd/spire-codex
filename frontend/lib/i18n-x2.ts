@@ -919,9 +919,9 @@ export const X2: Record<string, Record<string, string>> = {
     ara: "لا توجد بيانات لهذه الشريحة بعد. تُبنى الإحصائيات من الجولات التي يرسلها المجتمع،",
     ind: "Belum ada data untuk kelompok ini. Statistik dibangun dari perjalanan kiriman komunitas,",
   },
-  "No password, OAuth token, or Steam session token. Steam sign-in is one-shot OpenID; we never see your credentials.":
+  "No password, OAuth token, or Steam session token. Steam sign-in is a single OpenID check; we never see your credentials.":
     {
-      eng: "No password, OAuth token, or Steam session token. Steam sign-in is one-shot OpenID; we never see your credentials.",
+      eng: "No password, OAuth token, or Steam session token. Steam sign-in is a single OpenID check; we never see your credentials.",
       deu: "Kein Passwort, kein OAuth-Token und kein Steam-Sitzungstoken. Die Steam-Anmeldung ist ein einmaliges OpenID; wir sehen Ihre Anmeldedaten nie.",
       esp: "Sin contraseña, token de OAuth ni token de sesión de Steam. El inicio de sesión de Steam es OpenID de una sola vez; nunca vemos tus credenciales.",
       fra: "Aucun mot de passe, jeton OAuth ni jeton de session Steam. La connexion Steam se fait via OpenID en une seule fois ; nous ne voyons jamais vos identifiants.",
