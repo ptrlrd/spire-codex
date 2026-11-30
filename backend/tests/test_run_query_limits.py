@@ -163,6 +163,8 @@ def test_background_indexes_survive_one_failed_build():
         runs_db_mongo.USER_PLAYED_INDEX,
         "competitive_bracket",
         runs_db_mongo.BUILD_EXPORT_INDEX,
+        runs_db_mongo.SOFT_DELETED_INDEX,
+        runs_db_mongo.LAKE_SCALARS_INDEX,
     ]
 
 
