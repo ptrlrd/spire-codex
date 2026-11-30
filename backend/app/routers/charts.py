@@ -22,6 +22,8 @@ from typing import Literal
 from ..dependencies import shared_limiter
 from ..services import rate_limit_config
 from ..services import cache as app_cache
+from ..services import cache_stamp
+from ..services import charts_blob_lake
 from ..services import charts_stats as cs
 from ..services.game_modes import is_game_mode_filter
 from ..services.official_content import official_characters
@@ -452,6 +454,14 @@ def _chart_cache_key(
         f"{(encounter or '').lower()}:{(event or '').lower()}:{etype or ''}:{(entity or '').lower()}:"
         f"{bracket or ''}:{build_id or ''}" + (f":dom={dominion}" if dominion else "")
     )
+
+
+def _loaded_blob_mtime() -> float | None:
+    try:
+        hit = charts_blob_lake.charts_blob_with_mtime()
+    except Exception:
+        return None
+    return hit[0] if hit else None
 
 
 def _compute_chart(
@@ -937,10 +947,15 @@ def get_chart(
         build_id,
         dominion,
     )
-    cached = app_cache.get_json(cache_key)
+    stamped = spec["kind"] == "blob" and not username
+    cached = cache_stamp.get(
+        cache_key,
+        cache_stamp.release_stamp(charts_blob_lake.disk_mtime()) if stamped else None,
+    )
     if cached is not None:
         return cached
 
+    built_from = cache_stamp.release_stamp(_loaded_blob_mtime()) if stamped else None
     payload = _compute_chart(
         chart_key,
         spec,
@@ -962,7 +977,12 @@ def get_chart(
     )
     if payload["building"]:
         response.headers["Cache-Control"] = "no-store"
-    app_cache.set_json(cache_key, payload, 30 if payload["building"] else _CACHE_TTL)
+    if payload["building"]:
+        app_cache.set_json(cache_key, payload, 30)
+    elif built_from is not None:
+        cache_stamp.put(cache_key, payload, built_from, _WARM_TTL)
+    else:
+        app_cache.set_json(cache_key, payload, _CACHE_TTL)
     return payload
 
 

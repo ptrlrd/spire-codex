@@ -2276,6 +2276,25 @@ def _leaderboard_key(
     return f"{category}|{character or '_'}|{_players_key(players) or '_'}|{game_mode or '_'}"
 
 
+LEADERBOARD_CACHE_TTL_SECONDS = 600
+
+
+def leaderboard_cache_stamp() -> str | None:
+    """Stamp for cached board pages: the board epoch (replaced when the
+    stored boards are rewritten or a run is hidden, unhidden or deleted)
+    plus the local leaderboard table's write time. None without a table or
+    without Redis, when pages keep the plain short TTL."""
+    from . import cache_stamp, lake_stats
+
+    table_at = lake_stats.leaderboard_table_time()
+    if table_at is None:
+        return None
+    token = cache_stamp.epoch(cache_stamp.LEADERBOARD)
+    if token is None:
+        return None
+    return f"{token}:{table_at.timestamp()!r}"
+
+
 def _lease_coll():
     return _get_collection().database[LEASE_COLLECTION_NAME]
 
@@ -2406,6 +2425,20 @@ MATERIALIZED_STATS_KEYS = frozenset(
     _filter_key(**f)
     for f in (*HOT_FILTER_COMBOS, *ASCENSION_FILTER_COMBOS, *PLAYERS_FILTER_COMBOS)
 )
+
+
+def stats_summary_is_materialized(
+    character: str | None = None,
+    win: str | None = None,
+    ascension: str | None = None,
+    game_mode: str | None = None,
+    players: str | None = None,
+    username: str | None = None,
+) -> bool:
+    """True for the combos the lake stage rewrites, doc and Redis key
+    together, so a cached copy is replaced the moment the doc changes."""
+    key = _filter_key(character, win, ascension, game_mode, players, username)
+    return key in MATERIALIZED_STATS_KEYS
 
 
 # Hot leaderboard combos to materialize into leaderboard_summary.
@@ -2623,6 +2656,8 @@ def refresh_leaderboard_summary(build: bool = False) -> int:
     table, and falls back to the live query per combo only when there is no
     table. A stored board newer than the serving box's table came from an
     ingest whose table has not been pulled yet, so it is left alone."""
+    from . import cache_stamp
+
     summary = _leaderboard_summary_coll()
     written = 0
     boards: dict[str, dict] | None = None
@@ -2669,29 +2704,10 @@ def refresh_leaderboard_summary(build: bool = False) -> int:
             )
             doc = {**result, "_id": key, "updated_at": datetime.now(timezone.utc)}
             summary.replace_one({"_id": key}, doc, upsert=True)
-            # Proactive Redis warm with route-shaped keys: once for the API
-            # default page size and once sliced to the frontend's 20.
-            for warm_limit in (50, 20):
-                sliced = {
-                    **result,
-                    "runs": result["runs"][:warm_limit],
-                    "per_page": warm_limit,
-                    "total_pages": (result["total"] + warm_limit - 1) // warm_limit,
-                }
-                app_cache.set_json(
-                    app_cache.leaderboard_key(
-                        category=category,
-                        character=character,
-                        players=players,
-                        game_mode=game_mode,
-                        limit=warm_limit,
-                    ),
-                    sliced,
-                    ttl_seconds=60,
-                )
             written += 1
         except Exception:
             pass
+    cache_stamp.bump(cache_stamp.LEADERBOARD)
     return written
 
 
@@ -2947,6 +2963,9 @@ def _count_within(coll, query: dict, max_time_ms: int) -> int:
     return max(total - hidden, 0)
 
 
+CAPPED_COUNT_TTL_SECONDS = 1800
+
+
 @_instrument("count_with_budget")
 def count_with_budget(
     coll,
@@ -2966,7 +2985,9 @@ def count_with_budget(
 
     Results are cached in Redis for 120s under a stable hash of the
     collection name and the normalized query, so repeated pages of the
-    same browse never re-count.
+    same browse never re-count. A lower bound that reached the cap is kept
+    for CAPPED_COUNT_TTL_SECONDS: the query already proved too expensive to
+    count exactly, and "more than the cap" stays true as runs arrive.
     """
     coll_name = getattr(coll, "name", "") or ""
     key = (
@@ -2998,7 +3019,12 @@ def count_with_budget(
                 app_cache.set_json(key, [-1, True], ttl_seconds=300)
             raise
         out = (capped, True)
-    app_cache.set_json(key, list(out), ttl_seconds=120)
+    pinned_at_cap = out[1] and out[0] >= cap
+    app_cache.set_json(
+        key,
+        list(out),
+        ttl_seconds=CAPPED_COUNT_TTL_SECONDS if pinned_at_cap else 120,
+    )
     return out
 
 
@@ -3283,14 +3309,15 @@ def set_run_hidden(run_hash: str, hidden: bool, reason: str | None = None) -> di
 def evict_run_pages(hashes: list[str]) -> None:
     """Drop the cached share-page payloads for these hashes so a hide or
     unhide is visible on the next request instead of after the 15 minute
-    Redis TTL."""
-    from . import cache
+    Redis TTL, and expire the cached leaderboard pages they may sit on."""
+    from . import cache, cache_stamp
 
     for h in hashes:
         try:
             cache.delete(f"run:{h}")
         except Exception:
             logger.warning("run cache evict failed for %s", h, exc_info=True)
+    cache_stamp.bump(cache_stamp.LEADERBOARD)
 
 
 def rehide_one_turn_boss_runs(dry_run: bool = False) -> dict:

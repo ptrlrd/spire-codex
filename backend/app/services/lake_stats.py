@@ -7,6 +7,7 @@ leaderboard boards, and the frame. Requires the lake mounted at LAKE_DIR
 artifact bus. Serving reads stored artifacts; only builders touch parquet.
 """
 
+import contextlib
 import logging
 import os
 import threading
@@ -2478,6 +2479,21 @@ _fold_pool_lock = threading.Lock()
 _in_fold = threading.local()
 
 
+_fold_scratch = threading.local()
+
+
+@contextlib.contextmanager
+def uncached_folds():
+    """Folds this thread asks for inside the block are answered from the
+    fold cache when present but never added to it, so a bulk caller does
+    not push the hot folds out of the 512-entry cache."""
+    _fold_scratch.on = True
+    try:
+        yield
+    finally:
+        _fold_scratch.on = False
+
+
 def _fold_executor():
     global _fold_pool
     if _fold_pool is None:
@@ -2505,22 +2521,23 @@ def _cached_fold(key: tuple[str, str], compute):
     local = _fold_cache.get(key)
     if local is not None and local[0] == sig:
         return local[1]
+    keep = not getattr(_fold_scratch, "on", False)
     if getattr(_in_fold, "active", False):
-        return _run_fold(key, sig, compute)
+        return _run_fold(key, sig, compute, keep)
     with _fold_cache_lock:
         local = _fold_cache.get(key)
         if local is not None and local[0] == sig:
             return local[1]
         running = _fold_inflight.get(key)
         if running is None or running[0] != sig:
-            future = _fold_executor().submit(_run_fold, key, sig, compute)
+            future = _fold_executor().submit(_run_fold, key, sig, compute, keep)
             _fold_inflight[key] = (sig, future)
         else:
             future = running[1]
     return future.result()
 
 
-def _run_fold(key: tuple[str, str], sig, compute):
+def _run_fold(key: tuple[str, str], sig, compute, keep: bool = True):
     nested = getattr(_in_fold, "active", False)
     outer_sig = getattr(_in_fold, "cube_sig", None)
     _in_fold.active = True
@@ -2531,7 +2548,7 @@ def _run_fold(key: tuple[str, str], sig, compute):
         return None
     else:
         used = _in_fold.cube_sig
-        if used is None or used == sig:
+        if keep and (used is None or used == sig):
             _fold_cache_put(key, (sig, fold))
         return fold
     finally:
@@ -3017,6 +3034,43 @@ def entity_store_with_mtime() -> tuple[float, dict] | None:
     except Exception:
         logger.warning("entity store load failed", exc_info=True)
         return None
+
+
+def entity_store_disk_mtime() -> float | None:
+    try:
+        return (LAKE_DIR / _ENTITY_STORE_NAME).stat().st_mtime
+    except OSError:
+        return None
+
+
+def entity_cube_disk_sig() -> tuple | None:
+    try:
+        return _file_sig(LAKE_DIR / _ENTITY_CUBE_NAME)
+    except OSError:
+        return None
+
+
+def community_source_mtime(bracket: str | None, loaded: bool) -> float | None:
+    """Mtime of the file community_payload(bracket) answers from: the one
+    on disk, or with `loaded` the copy this worker holds after reading it.
+    None for a bracket the lake cannot fold or a missing file."""
+    plain = _parse_lake_bracket(bracket) == (None, None, None, None)
+    if loaded:
+        if community_payload(bracket) is None:
+            return None
+        hit = _payload_cache.get("all") if plain else _cube_cache
+        return hit[0] if hit else None
+    try:
+        name = _PAYLOAD_PATH_NAME if plain else _CUBE_PATH_NAME
+        return (LAKE_DIR / name).stat().st_mtime
+    except OSError:
+        return None
+
+
+def entity_cube_loaded_sig() -> tuple | None:
+    """Signature of the cube this worker folds from, without loading one."""
+    hit = _compact_cube_cache
+    return hit[0] if hit else None
 
 
 def skip_summary() -> dict | None:
@@ -3947,6 +4001,12 @@ def start_artifact_warmer(interval: int = 60) -> None:
             from . import charts_blob_lake
 
             charts_blob_lake.charts_blob_with_mtime()
+        except Exception:
+            pass
+        try:
+            from . import metrics_cache
+
+            metrics_cache.maybe_prewarm()
         except Exception:
             pass
 

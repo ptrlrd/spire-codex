@@ -23,6 +23,7 @@ from fastapi import APIRouter, Depends, HTTPException, Request
 from pydantic import BaseModel
 
 from ..services import cache as app_cache
+from ..services import cache_stamp
 from ..services.auth_jwt import require_admin
 
 logger = logging.getLogger("spire-codex.admin")
@@ -581,6 +582,7 @@ def runs_delete(request: Request, run_hash: str):
     # here immediately. The LRU is per worker, so other workers only age it
     # out via LRU eviction — acceptable for moderation deletes.
     app_cache.delete(f"run:{run_hash.strip()}")
+    cache_stamp.bump(cache_stamp.LEADERBOARD)
     _load_run_blob.cache_clear()
     logger.info(
         "admin deleted run %s: %s docs, blob_deleted=%s, file_removed=%s",
