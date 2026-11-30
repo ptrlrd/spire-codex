@@ -9,6 +9,10 @@ import zipfile
 from datetime import datetime, timezone
 from pathlib import Path
 
+import bson
+import orjson
+from bson.codec_options import CodecOptions
+from bson.raw_bson import RawBSONDocument
 from fastapi import APIRouter, Depends, HTTPException, Query, Request
 from fastapi.responses import RedirectResponse, StreamingResponse
 from pymongo import ASCENDING
@@ -57,6 +61,9 @@ OFFICIAL_CHARACTERS = LIVE_CAST
 MAX_PAGE_LIMIT = 50000
 PAGE_QUERY_TIMEOUT_MS = 60_000
 UNBOUNDED_QUERY_TIMEOUT_MS = 120_000
+GZIP_LEVEL = 6
+BLOB_BATCH = 300
+_RAW_CODEC = CodecOptions(document_class=RawBSONDocument)
 
 VERSION_RE = re.compile(r"^v\d+(\.\d+)*(-rc\.\d+)?$")
 
@@ -176,17 +183,24 @@ def _build_match(start, end, cursor, version: str | None = None) -> dict:
     return clauses[0] if len(clauses) == 1 else {"$and": clauses}
 
 
-def _page_hashes(start, end, cursor, limit, version: str | None = None):
-    """Return (ordered_hashes, next_cursor). Runs are ordered by
+def _page_rows(start, end, cursor, limit, version: str | None = None):
+    """Return (ordered_hashes, next_cursor, tokens). Runs are ordered by
     (submitted_at, _id); next_cursor is None unless a bounded page is full
     and at least one more run follows it. `version` pins the match to one
-    build_id."""
+    build_id. tokens maps each run hash of a bounded page to its player
+    token, read in the same pass because the match already loads those run
+    documents. An unbounded pull gets None and looks tokens up per batch
+    while streaming, so its memory stays flat."""
+    from ..services.player_token import player_token
     from ..services.runs_db_mongo import _get_collection
 
+    projection = {"_id": 1, "submitted_at": 1}
+    if limit is not None:
+        projection.update({"username": 1, "user_id": 1, "steam_id": 1})
     coll = _get_collection()
     finder = coll.find(
         _build_match(start, end, cursor, version),
-        {"_id": 1, "submitted_at": 1},
+        projection,
         no_cursor_timeout=True,
     ).sort([("submitted_at", ASCENDING), ("_id", ASCENDING)])
     if limit is not None:
@@ -210,7 +224,10 @@ def _page_hashes(start, end, cursor, limit, version: str | None = None):
         docs = docs[:limit]
         last = docs[-1]
         next_cursor = _encode_cursor(last.get("submitted_at"), last["_id"])
-    return [doc["_id"] for doc in docs], next_cursor
+    tokens = None
+    if limit is not None:
+        tokens = {doc["_id"]: player_token(doc) for doc in docs}
+    return [doc["_id"] for doc in docs], next_cursor, tokens
 
 
 def _page_params(
@@ -255,6 +272,27 @@ def dump_manifest() -> dict | None:
         return None
 
 
+def _dump_hint_headers(version: str | None) -> dict[str, str]:
+    """Headers that point a walk starting at the beginning at the static file
+    holding the same runs, and say how far that file reaches."""
+    manifest = dump_manifest()
+    if manifest is None:
+        return {}
+    if version is None:
+        entry, url = manifest, DUMP_PATH
+    else:
+        entry = (manifest.get("versions") or {}).get(version) or {}
+        url = entry.get("url")
+    if not url:
+        return {}
+    headers = {"X-Export-Dump": str(url)}
+    if manifest.get("generated_at"):
+        headers["X-Export-Generated-At"] = str(manifest["generated_at"])
+    if entry.get("data_through"):
+        headers["X-Export-Data-Through"] = str(entry["data_through"])
+    return headers
+
+
 def _export_cost(request: Request) -> int:
     """Rate-limit cost: a bounded (paginated) pull is cheap; an unbounded full
     dump stays rare. 60 against the 120/hour bucket reproduces the historical
@@ -284,32 +322,63 @@ def _player_tokens(hashes: list[str]) -> dict[str, str | None]:
     return {doc["_id"]: player_token(doc) for doc in docs}
 
 
-def _stream_runs_jsonl(hashes):
+def _raw_blobs(hashes: list[str]) -> dict[str, bytes]:
+    """Undecoded blob BSON by run hash, one round trip per batch. The stream
+    decodes each run only when it writes it, so a batch never sits in memory
+    as hundreds of decoded documents for the garbage collector to walk."""
+    from ..services.runs_db_mongo import _blob_collection
+
+    coll = _blob_collection().with_options(codec_options=_RAW_CODEC)
+    out: dict[str, bytes] = {}
+    for doc in coll.find({"_id": {"$in": hashes}}, {"blob": 1}).batch_size(
+        max(2, len(hashes))
+    ):
+        blob = doc.get("blob")
+        if isinstance(blob, RawBSONDocument):
+            out[doc["_id"]] = blob.raw
+    return out
+
+
+def _dump_line(obj: dict) -> bytes:
+    try:
+        return orjson.dumps(obj)
+    except TypeError:
+        return json.dumps(obj, separators=(",", ":")).encode("utf-8")
+
+
+def _stream_runs_jsonl(hashes, page_tokens: dict | None = None):
     """Gzipped JSONL of the requested runs: Mongo blobs first (the canonical
     store, batched like _BlobProvider), per-run file fallback for anything
     not there. Every per-run failure SKIPS instead of raising: an exception
     mid-generator used to kill the stream after the 200 was already sent,
     handing clients a silently truncated file (found 2026-08-25 when a
-    poison run aborted a 50k-page export 236 lines in)."""
+    poison run aborted a 50k-page export 236 lines in). page_tokens is the
+    player token per run hash when the page query already read them; without
+    it each batch looks its own up."""
     buf = io.BytesIO()
-    gz = gzip.GzipFile(fileobj=buf, mode="wb")
+    gz = gzip.GzipFile(fileobj=buf, mode="wb", compresslevel=GZIP_LEVEL)
     written = skipped = 0
 
-    for i in range(0, len(hashes), 300):
-        batch = hashes[i : i + 300]
-        fetched: dict = {}
-        tokens: dict = {}
+    for i in range(0, len(hashes), BLOB_BATCH):
+        batch = hashes[i : i + BLOB_BATCH]
+        fetched: dict[str, bytes] = {}
+        tokens: dict = page_tokens or {}
         try:
-            from ..services.runs_db_mongo import get_run_blobs
-
-            fetched = get_run_blobs(batch)
-            tokens = _player_tokens(batch)
-        except Exception:
+            fetched = _raw_blobs(batch)
+            if page_tokens is None:
+                tokens = _player_tokens(batch)
+        except Exception as e:
             # SQLite dev mode or a Mongo hiccup: files still serve below.
+            logger.warning(
+                "run export: blob batch read failed, %d runs left to file fallback: %s",
+                len(batch),
+                e,
+            )
             fetched = {}
         for run_hash in batch:
             try:
-                obj = fetched.get(run_hash) or _read_file_blob(run_hash)
+                raw = fetched.pop(run_hash, None)
+                obj = (bson.decode(raw) if raw else None) or _read_file_blob(run_hash)
                 if obj is None:
                     skipped += 1
                     continue
@@ -318,7 +387,7 @@ def _stream_runs_jsonl(hashes):
                 # /runs/<run_hash> with it.
                 obj["run_hash"] = run_hash
                 obj["player_token"] = tokens.get(run_hash)
-                gz.write(json.dumps(obj, separators=(",", ":")).encode("utf-8"))
+                gz.write(_dump_line(obj))
                 gz.write(b"\n")
                 written += 1
             except Exception:
@@ -399,6 +468,13 @@ def export_runs(
     * A request that runs too long returns ``503`` with ``Retry-After: 60``.
       It is not the end of the data: retry the same ``cursor`` after the
       delay, or with a smaller ``limit`` or window.
+    * The first page of a walk (no ``cursor``, no ``start``) carries
+      ``X-Export-Dump`` when a static file already holds those runs: the full
+      dump, or the per-version file when ``version`` is set. Downloading it
+      once is far cheaper than paging the same runs. ``X-Export-Data-Through``
+      (also ``data_through`` in the manifest) is the newest ``submitted_at``
+      in that file; page on from there with ``start=`` set to it and drop any
+      ``run_hash`` already seen.
     * With no params at all the response is a 302 to the daily static dump
       (``/exports/runs-latest.jsonl.gz``, built once a day, same line shape);
       ``/api/exports/runs/manifest`` says when it was generated. Only until
@@ -438,7 +514,9 @@ def export_runs(
             raise HTTPException(status_code=404, detail="no export for version")
         if version is not None:
             raise HTTPException(status_code=404, detail="no export for version")
-    hashes, next_cursor = _page_hashes(start_dt, end_dt, cursor_key, limit, version)
+    hashes, next_cursor, tokens = _page_rows(
+        start_dt, end_dt, cursor_key, limit, version
+    )
 
     headers = {
         "Content-Disposition": 'attachment; filename="spire-codex-runs.jsonl.gz"',
@@ -446,9 +524,11 @@ def export_runs(
     }
     if next_cursor is not None:
         headers["X-Next-Cursor"] = next_cursor
+    if cursor_key is None and start_dt is None:
+        headers.update(_dump_hint_headers(version))
 
     return StreamingResponse(
-        _stream_runs_jsonl(hashes),
+        _stream_runs_jsonl(hashes, tokens),
         media_type="application/gzip",
         headers=headers,
     )
@@ -458,7 +538,8 @@ def export_runs(
 def export_runs_manifest():
     """When the daily full-corpus dump was generated, how many runs it holds,
     where to fetch it, and the per-version files under ``versions`` (newest
-    first). 404 until the first dump has been published."""
+    first). ``data_through`` is the newest ``submitted_at`` a file holds, the
+    ``start`` to page on from. 404 until the first dump has been published."""
     manifest = dump_manifest()
     if manifest is None:
         raise HTTPException(status_code=404, detail="no full export published yet")

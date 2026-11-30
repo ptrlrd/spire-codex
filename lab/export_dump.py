@@ -21,6 +21,7 @@ import pathlib
 import re
 import sys
 import time
+from datetime import datetime, timezone
 
 sys.path.insert(0, "/app")
 
@@ -55,6 +56,20 @@ def _sha256(path: pathlib.Path) -> str:
     return h.hexdigest()
 
 
+def _stamp(value) -> datetime | None:
+    try:
+        dt = datetime.fromisoformat(value)
+    except (TypeError, ValueError):
+        return None
+    return dt if dt.tzinfo else dt.replace(tzinfo=timezone.utc)
+
+
+def _through(dt: datetime | None) -> str | None:
+    if dt is None:
+        return None
+    return dt.astimezone(timezone.utc).strftime("%Y-%m-%dT%H:%M:%S.%fZ")
+
+
 def export_line(obj: dict, token_for) -> str | None:
     """One export line from one staging line, or None when the run is not
     exportable. The staging _meta carries what player_token needs and
@@ -82,13 +97,16 @@ def _version_sort_key(vid: str) -> tuple:
     return nums + ((0, int(rc)) if rc else (1,))
 
 
-def _version_entry(vdir: pathlib.Path, vid: str, runs: int) -> dict:
+def _version_entry(
+    vdir: pathlib.Path, vid: str, runs: int, through: datetime | None = None
+) -> dict:
     path = vdir / f"runs_{vid}.jsonl.gz"
     return {
         "runs": runs,
         "bytes": path.stat().st_size,
         "sha256": _sha256(path),
         "url": f"/exports/runs-{vid}.jsonl.gz",
+        "data_through": _through(through),
     }
 
 
@@ -110,6 +128,8 @@ def build(force: bool = False) -> dict | None:
     t0 = time.time()
     written = 0
     per_version: dict[str, int] = {}
+    newest: datetime | None = None
+    newest_by_version: dict[str, datetime] = {}
     outs: dict[str, gzip.GzipFile] = {}
     try:
         with gzip.open(tmp, "wt", encoding="utf-8", compresslevel=6) as out:
@@ -123,6 +143,7 @@ def build(force: bool = False) -> dict | None:
                         h = obj.get("run_hash")
                         if not h or h in seen or h in skip:
                             continue
+                        stamp = _stamp((obj.get("_meta") or {}).get("submitted_at"))
                         line = export_line(obj, player_token)
                         if line is None:
                             continue
@@ -130,6 +151,8 @@ def build(force: bool = False) -> dict | None:
                         out.write(line)
                         out.write("\n")
                         written += 1
+                        if stamp and (newest is None or stamp > newest):
+                            newest = stamp
                         vid = str(obj.get("build_id") or "").strip()
                         if vid and VERSION_RE.match(vid):
                             vout = outs.get(vid)
@@ -144,6 +167,9 @@ def build(force: bool = False) -> dict | None:
                             vout.write(line)
                             vout.write("\n")
                             per_version[vid] = per_version.get(vid, 0) + 1
+                            seen_stamp = newest_by_version.get(vid)
+                            if stamp and (seen_stamp is None or stamp > seen_stamp):
+                                newest_by_version[vid] = stamp
     finally:
         for vout in outs.values():
             vout.close()
@@ -160,8 +186,9 @@ def build(force: bool = False) -> dict | None:
         "bytes": final.stat().st_size,
         "sha256": _sha256(final),
         "build_seconds": round(time.time() - t0, 1),
+        "data_through": _through(newest),
         "versions": {
-            vid: _version_entry(vdir, vid, per_version[vid])
+            vid: _version_entry(vdir, vid, per_version[vid], newest_by_version.get(vid))
             for vid in sorted(per_version, key=_version_sort_key, reverse=True)
         },
     }

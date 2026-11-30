@@ -52,14 +52,14 @@ def test_version_export_has_an_index_in_sort_order():
 def test_paged_query_is_time_limited(monkeypatch):
     coll = _Coll()
     monkeypatch.setattr(runs_db_mongo, "_get_collection", lambda: coll)
-    assert exports._page_hashes(None, None, None, 200, "v0.111.0") == ([], None)
+    assert exports._page_rows(None, None, None, 200, "v0.111.0") == ([], None, {})
     assert coll.cursor.max_ms == exports.PAGE_QUERY_TIMEOUT_MS
 
 
 def test_slow_page_returns_503(monkeypatch):
     monkeypatch.setattr(runs_db_mongo, "_get_collection", lambda: _Coll(fail=True))
     with pytest.raises(HTTPException) as err:
-        exports._page_hashes(None, None, None, 200, "v0.111.0")
+        exports._page_rows(None, None, None, 200, "v0.111.0")
     assert err.value.status_code == 503
     assert err.value.headers == {"Retry-After": "60"}
 
@@ -67,5 +67,5 @@ def test_slow_page_returns_503(monkeypatch):
 def test_unbounded_window_is_time_limited_too(monkeypatch):
     coll = _Coll()
     monkeypatch.setattr(runs_db_mongo, "_get_collection", lambda: coll)
-    exports._page_hashes(None, None, None, None, "v0.111.0")
+    exports._page_rows(None, None, None, None, "v0.111.0")
     assert coll.cursor.max_ms == exports.UNBOUNDED_QUERY_TIMEOUT_MS
