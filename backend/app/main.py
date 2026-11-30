@@ -12,7 +12,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.middleware.gzip import GZipMiddleware
 from fastapi.staticfiles import StaticFiles
 from starlette.exceptions import HTTPException as StarletteHTTPException
-from starlette.middleware.base import BaseHTTPMiddleware
+from starlette.datastructures import MutableHeaders
 from pathlib import Path
 from slowapi import Limiter, _rate_limit_exceeded_handler
 from slowapi.errors import RateLimitExceeded
@@ -355,7 +355,7 @@ def _is_catalog_path(path: str) -> bool:
     return any(path == p or path.startswith(p + "/") for p in _CATALOG_PREFIXES)
 
 
-class VersionMiddleware(BaseHTTPMiddleware):
+class VersionMiddleware:
     """Set the data_service contextvars for the request: the legacy
     ?version= selector, and the content channel.
 
@@ -365,7 +365,14 @@ class VersionMiddleware(BaseHTTPMiddleware):
     beta.spire-codex.com/api keeps getting beta data through the unified
     backend with zero changes); otherwise stable."""
 
-    async def dispatch(self, request: Request, call_next):
+    def __init__(self, app):
+        self.app = app
+
+    async def __call__(self, scope, receive, send):
+        if scope["type"] != "http":
+            await self.app(scope, receive, send)
+            return
+        request = Request(scope)
         version = request.query_params.get("version")
         if (
             version
@@ -373,10 +380,12 @@ class VersionMiddleware(BaseHTTPMiddleware):
             and _is_catalog_path(request.url.path)
             and version not in list_data_versions()
         ):
-            return JSONResponse(
+            response = JSONResponse(
                 {"detail": "Unknown version. See /api/versions for the list."},
                 status_code=404,
             )
+            await response(scope, receive, send)
+            return
         if version and version != "latest" and _VERSION_RE.match(version):
             token = current_version.set(version)
         else:
@@ -388,17 +397,16 @@ class VersionMiddleware(BaseHTTPMiddleware):
             channel = "beta" if host.startswith("beta.") else "stable"
         channel_token = current_channel.set(channel)
         try:
-            response = await call_next(request)
+            await self.app(scope, receive, send)
         finally:
             current_version.reset(token)
             current_channel.reset(channel_token)
-        return response
 
 
 _NOINDEX_PATHS = frozenset(("/docs", "/redoc", "/openapi.json"))
 
 
-class CORSStaticMiddleware(BaseHTTPMiddleware):
+class CORSStaticMiddleware:
     """Add CORS + Cache-Control headers.
 
     Cloudflare's edge respects origin Cache-Control as authoritative. Without
@@ -459,34 +467,47 @@ class CORSStaticMiddleware(BaseHTTPMiddleware):
     /static would prevent recovery by simply uploading the missing file.
     """
 
-    async def dispatch(self, request: Request, call_next):
-        response = await call_next(request)
-        response.headers["Access-Control-Allow-Origin"] = "*"
-        response.headers["X-Content-Type-Options"] = "nosniff"
-        path = request.url.path
+    def __init__(self, app):
+        self.app = app
+
+    async def __call__(self, scope, receive, send):
+        if scope["type"] != "http":
+            await self.app(scope, receive, send)
+            return
+
+        async def send_with_headers(message):
+            if message["type"] == "http.response.start":
+                self._decorate(scope, message)
+            await send(message)
+
+        await self.app(scope, receive, send_with_headers)
+
+    @staticmethod
+    def _decorate(scope, message) -> None:
+        headers = MutableHeaders(scope=message)
+        path = scope["path"]
+        headers["Access-Control-Allow-Origin"] = "*"
+        headers["X-Content-Type-Options"] = "nosniff"
         if path.startswith("/api/") or path in _NOINDEX_PATHS:
-            response.headers["X-Robots-Tag"] = "noindex"
-        response.headers["Referrer-Policy"] = "strict-origin-when-cross-origin"
-        response.headers["Strict-Transport-Security"] = (
-            "max-age=31536000; includeSubDomains"
-        )
-        if request.method != "GET" or response.status_code >= 400:
-            return response
+            headers["X-Robots-Tag"] = "noindex"
+        headers["Referrer-Policy"] = "strict-origin-when-cross-origin"
+        headers["Strict-Transport-Security"] = "max-age=31536000; includeSubDomains"
+        if scope["method"] != "GET" or message["status"] >= 400:
+            return
         # A handler that declared its own Cache-Control knows better than
         # these path-prefix defaults; never overwrite it.
-        if "cache-control" in response.headers:
-            return response
-        path = request.url.path
+        if "cache-control" in headers:
+            return
         if path.startswith("/static/"):
-            response.headers["Cache-Control"] = "public, max-age=31536000, immutable"
+            headers["Cache-Control"] = "public, max-age=31536000, immutable"
         elif path.startswith("/qa/"):
-            response.headers["Cache-Control"] = (
+            headers["Cache-Control"] = (
                 "public, max-age=86400, s-maxage=86400, stale-while-revalidate=86400"
             )
         elif path in ("/metrics", "/health"):
-            response.headers["Cache-Control"] = "no-store"
+            headers["Cache-Control"] = "no-store"
         elif path.startswith("/api/auth/"):
-            response.headers["Cache-Control"] = "private, no-store"
+            headers["Cache-Control"] = "private, no-store"
         elif path.startswith("/api/tierlists") and not path.startswith(
             "/api/tierlists/shared"
         ):
@@ -494,28 +515,25 @@ class CORSStaticMiddleware(BaseHTTPMiddleware):
             # generic /api/* rule below would let the CDN serve one user's
             # tier lists to everyone (and stale them for an hour after a save).
             # The public /api/tierlists/shared/* reads fall through and cache.
-            response.headers["Cache-Control"] = "private, no-store"
+            headers["Cache-Control"] = "private, no-store"
         elif path.startswith("/api/presence"):
             # Live "who is in a run now" feed: 30s heartbeats, 90s server TTL.
             # Any shared caching makes the roster lie; the generic /api/* hour
             # froze the first-ever empty response at the edge (2026-06-12).
-            response.headers["Cache-Control"] = "no-store"
+            headers["Cache-Control"] = "no-store"
         elif path.startswith("/api/runs/"):
             # No s-maxage on purpose: its presence makes Cloudflare block on
             # revalidation at expiry; with max-age + stale-while-revalidate
             # the edge serves stale and refreshes in the background.
-            response.headers["Cache-Control"] = (
-                "public, max-age=30, stale-while-revalidate=120"
-            )
+            headers["Cache-Control"] = "public, max-age=30, stale-while-revalidate=120"
         elif path.startswith("/api/keys") or path.startswith("/api/admin"):
             # Per-user (API keys) and operator (admin) responses must never land
             # in a shared cache: the public catch-all below let Cloudflare cache
             # an authed /api/keys response at the edge for an hour, serving one
             # user's (stale) key list to everyone.
-            response.headers["Cache-Control"] = "private, no-store"
+            headers["Cache-Control"] = "private, no-store"
         elif path.startswith("/api/"):
-            response.headers["Cache-Control"] = "public, max-age=300, s-maxage=3600"
-        return response
+            headers["Cache-Control"] = "public, max-age=300, s-maxage=3600"
 
 
 _SKIP_PATHS = frozenset(
@@ -607,15 +625,32 @@ def _normalize_path(request: Request) -> str:
     return "other"
 
 
-class RequestLoggingMiddleware(BaseHTTPMiddleware):
+class _SeenResponse:
+    __slots__ = ("status_code", "headers", "elapsed_ms")
+
+    def __init__(self, message, elapsed_ms: float):
+        self.status_code = message["status"]
+        self.headers = MutableHeaders(scope=message)
+        self.elapsed_ms = elapsed_ms
+
+
+class RequestLoggingMiddleware:
     """Log every request and track detailed metrics."""
 
-    async def dispatch(self, request: Request, call_next):
+    def __init__(self, app):
+        self.app = app
+
+    async def __call__(self, scope, receive, send):
+        if scope["type"] != "http":
+            await self.app(scope, receive, send)
+            return
+        request = Request(scope)
         if request.url.path in _SKIP_PATHS:
             if request.url.path == "/metrics":
                 sweep_dead_worker_gauges()
                 refresh_lake_gauges()
-            return await call_next(request)
+            await self.app(scope, receive, send)
+            return
 
         # Resolve the rate-limit tier BEFORE SlowAPIMiddleware runs (this
         # middleware is outside it): slowapi parses the default limits, which
@@ -623,13 +658,25 @@ class RequestLoggingMiddleware(BaseHTTPMiddleware):
         if request.url.path.startswith("/api/"):
             rate_limit_config.prepare_request(request)
 
+        seen: list[_SeenResponse] = []
+
+        async def watching_send(message):
+            if message["type"] == "http.response.start" and not seen:
+                seen.append(
+                    _SeenResponse(message, (time.perf_counter() - start) * 1000)
+                )
+            await send(message)
+
         requests_in_flight.inc()
         start = time.perf_counter()
         try:
-            response = await call_next(request)
+            await self.app(scope, receive, watching_send)
         finally:
             requests_in_flight.dec()
-        elapsed_ms = (time.perf_counter() - start) * 1000
+        if not seen:
+            return
+        response = seen[0]
+        elapsed_ms = response.elapsed_ms
 
         # Response size tracking — must use the templated path (eg
         # `/api/cards/{card_id}`), not the raw URL, otherwise every
@@ -738,7 +785,6 @@ class RequestLoggingMiddleware(BaseHTTPMiddleware):
                 response.status_code,
                 elapsed_ms,
             )
-        return response
 
 
 # The large cap must clear the batch upload route's own maximum (100 files x
@@ -840,18 +886,23 @@ class BodyLimitMiddleware:
 _METRICS_TOKEN = os.environ.get("METRICS_TOKEN", "").strip()
 
 
-class MetricsAuthMiddleware(BaseHTTPMiddleware):
-    async def dispatch(self, request: Request, call_next):
-        if _METRICS_TOKEN and request.url.path == "/metrics":
+class MetricsAuthMiddleware:
+    def __init__(self, app):
+        self.app = app
+
+    async def __call__(self, scope, receive, send):
+        if scope["type"] == "http" and _METRICS_TOKEN and scope["path"] == "/metrics":
             import hmac
 
-            auth = request.headers.get("authorization", "")
+            auth = Request(scope).headers.get("authorization", "")
             ok = auth.startswith("Bearer ") and hmac.compare_digest(
                 auth[7:].strip(), _METRICS_TOKEN
             )
             if not ok:
-                return JSONResponse({"detail": "unauthorized"}, status_code=401)
-        return await call_next(request)
+                response = JSONResponse({"detail": "unauthorized"}, status_code=401)
+                await response(scope, receive, send)
+                return
+        await self.app(scope, receive, send)
 
 
 app.add_middleware(VersionMiddleware)
