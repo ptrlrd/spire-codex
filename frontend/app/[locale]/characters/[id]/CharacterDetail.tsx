@@ -450,7 +450,7 @@ export default function CharacterDetail({
         {
           "--spine": spineColor,
           ...(combatSrc
-            ? { "--entity-bg": `url("${imageUrl(combatSrc)}?bg")` }
+            ? { "--entity-bg": `url("${imageUrl(combatSrc)}")` }
             : {}),
         } as CSSProperties
       }

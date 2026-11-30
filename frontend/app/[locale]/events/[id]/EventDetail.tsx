@@ -540,7 +540,7 @@ export default function EventDetail({
         {
           "--spine": spineColor,
           ...(event.image_url
-            ? { "--entity-bg": `url("${imageUrl(event.image_url)}?bg")` }
+            ? { "--entity-bg": `url("${imageUrl(event.image_url)}")` }
             : {}),
         } as CSSProperties
       }

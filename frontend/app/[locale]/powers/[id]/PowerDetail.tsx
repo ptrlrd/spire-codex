@@ -154,7 +154,7 @@ export default function PowerDetail({
         {
           "--spine": spineColor,
           ...(power.image_url
-            ? { "--entity-bg": `url("${imageUrl(power.image_url)}?bg")` }
+            ? { "--entity-bg": `url("${imageUrl(power.image_url)}")` }
             : {}),
         } as CSSProperties
       }

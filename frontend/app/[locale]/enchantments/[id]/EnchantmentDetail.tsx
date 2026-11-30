@@ -121,7 +121,7 @@ export default function EnchantmentDetail({
         {
           "--spine": "#a684e8",
           ...(enchantment.image_url
-            ? { "--entity-bg": `url("${imageUrl(enchantment.image_url)}?bg")` }
+            ? { "--entity-bg": `url("${imageUrl(enchantment.image_url)}")` }
             : {}),
         } as CSSProperties
       }

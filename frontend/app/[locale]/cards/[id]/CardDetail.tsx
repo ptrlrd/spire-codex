@@ -646,7 +646,7 @@ export default function CardDetail({
       style={
         {
           "--spine": spineColor,
-          ...(imgUrl ? { "--entity-bg": `url("${imageUrl(imgUrl)}?bg")` } : {}),
+          ...(imgUrl ? { "--entity-bg": `url("${imageUrl(imgUrl)}")` } : {}),
         } as CSSProperties
       }
     >
