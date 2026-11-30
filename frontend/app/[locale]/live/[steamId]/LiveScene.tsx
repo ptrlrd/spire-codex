@@ -48,6 +48,7 @@ import {
 import { powerIconUrl } from "@/lib/power-icon";
 import { orbIconPath } from "@/lib/orb-icon";
 import { LiveEventPanel, LiveLootPanel, LiveShopPanel } from "../LiveEventShop";
+import Thumb from "@/app/components/Thumb";
 
 // Map an intent category to its icon file (a few names differ from the type).
 const INTENT_FILE: Record<string, string> = {
@@ -601,8 +602,7 @@ export default function LiveScene({
                 className="block shrink-0"
               >
                 {info?.image_url ? (
-                  // eslint-disable-next-line @next/next/no-img-element
-                  <img
+                  <Thumb
                     src={imageUrl(info.image_url)}
                     alt={info.name}
                     className="h-7 w-7 object-contain"

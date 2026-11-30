@@ -17,6 +17,7 @@ import {
   type PotionInfo,
   type RelicInfo,
 } from "./RunPills";
+import Thumb from "@/app/components/Thumb";
 
 const RARITY_ORDER = [
   "Starter",
@@ -140,7 +141,7 @@ export function RunRelics({
               >
                 <span className="w-9 h-9 flex-shrink-0 rounded-md bg-scrim/30 flex items-center justify-center">
                   {info?.image_url && (
-                    <img
+                    <Thumb
                       src={imageUrl(info.image_url)}
                       alt=""
                       className="w-full h-full object-contain p-0.5"

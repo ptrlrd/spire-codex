@@ -4,6 +4,7 @@ import { useState, type ReactNode } from "react";
 
 import { imageUrl } from "@/lib/image-url";
 import { RichDescriptionSimple } from "@/app/components/RichDescription";
+import Thumb from "@/app/components/Thumb";
 
 interface Props {
   children: ReactNode;
@@ -45,7 +46,7 @@ export default function HoverTooltip({
         <span className="absolute z-50 bottom-full left-0 mb-2 w-64 p-2.5 rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-card)] shadow-xl pointer-events-none text-left normal-case font-normal">
           <span className="flex gap-2.5">
             {image && (
-              <img
+              <Thumb
                 src={imageUrl(image)}
                 alt=""
                 crossOrigin="anonymous"

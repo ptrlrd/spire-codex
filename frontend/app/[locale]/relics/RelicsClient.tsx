@@ -21,6 +21,7 @@ import { useBetaAdditions } from "@/lib/use-beta-additions";
 import BetaBadge from "@/app/components/BetaBadge";
 import { imageUrl } from "@/lib/image-url";
 import { replaceQuery } from "@/lib/replace-query";
+import Thumb from "@/app/components/Thumb";
 
 const API = process.env.NEXT_PUBLIC_API_URL ?? "http://localhost:8000";
 
@@ -232,7 +233,7 @@ function RelicsClientInner({
             >
               <div className="flex gap-3">
                 {relic.image_url && (
-                  <img
+                  <Thumb
                     src={imageUrl(relic.image_url)}
                     alt={t("{name} - Slay the Spire 2 Relic", {
                       name: relic.name,

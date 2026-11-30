@@ -9,6 +9,7 @@ import EnchantedCard from "@/app/components/EnchantedCard";
 import type { Card } from "@/lib/api/types";
 import { displayName } from "@/lib/display-name";
 import { useTryGameTranslations } from "@/lib/game-i18n";
+import Thumb from "@/app/components/Thumb";
 
 export interface CardInfo {
   id: string;
@@ -168,7 +169,7 @@ export function RelicPill({
         <div className="absolute z-50 bottom-full left-1/2 -translate-x-1/2 mb-2 w-56 p-3 rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-card)] shadow-xl pointer-events-none">
           <div className="flex items-start gap-2 mb-1.5">
             {info.image_url && (
-              <img
+              <Thumb
                 src={imageUrl(info.image_url)}
                 alt=""
                 className="w-8 h-8 object-contain"

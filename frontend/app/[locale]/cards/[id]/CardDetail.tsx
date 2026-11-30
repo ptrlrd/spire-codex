@@ -44,6 +44,7 @@ import { characterHref } from "@/lib/link-targets";
 import "@/app/card-revamp.css";
 import { useBracketParam } from "@/lib/use-bracket-param";
 import { SPINE_TEXT } from "@/lib/character-colors";
+import Thumb from "@/app/components/Thumb";
 
 const API = process.env.NEXT_PUBLIC_API_URL ?? "http://localhost:8000";
 
@@ -179,7 +180,7 @@ function InlineTooltip({
       {show && tooltip && (
         <span className="absolute z-[100] bottom-full left-0 mb-2 w-56 p-3 rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-card)] shadow-xl pointer-events-none text-left">
           {image && (
-            <img
+            <Thumb
               src={image}
               alt=""
               className="w-6 h-6 object-contain mb-1"
@@ -960,7 +961,7 @@ export default function CardDetail({
                         className="cardlink"
                       >
                         {sc.image_url && (
-                          <img
+                          <Thumb
                             className="cardimg xs"
                             src={imageUrl(sc.image_url)}
                             alt=""

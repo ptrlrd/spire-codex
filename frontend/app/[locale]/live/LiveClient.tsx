@@ -45,6 +45,7 @@ import {
   type MonsterMap,
   CompetitiveTag,
 } from "./live-shared";
+import Thumb from "@/app/components/Thumb";
 
 // The roster carries no ticker events, so the contract's 10-15s roster
 // guidance applies here rather than the hot 3-5s per-player cadence.
@@ -212,7 +213,7 @@ function PlayerCard({
                   bp={bp}
                   className="block shrink-0"
                 >
-                  <img
+                  <Thumb
                     src={src}
                     alt={info?.name || displayName(`RELIC.${raw}`)}
                     className="w-7 h-7 object-contain"

@@ -24,6 +24,7 @@ import { needsMergedCatalog } from "@/lib/character-order";
 import { groupPronounGuesses } from "@/lib/pronoun-guesses";
 import "@/app/card-revamp.css";
 import "@/app/character-extra.css";
+import Thumb from "@/app/components/Thumb";
 
 const API = process.env.NEXT_PUBLIC_API_URL ?? "http://localhost:8000";
 
@@ -107,7 +108,7 @@ function TopPicks({
               className="pick-row"
             >
               {ent.image_url && (
-                <img
+                <Thumb
                   src={imageUrl(ent.image_url)}
                   alt={t("{name} - Slay the Spire 2", { name: ent.name })}
                   className="pick-img"
@@ -541,7 +542,7 @@ export default function CharacterDetail({
                           className="kit-row"
                         >
                           {relicData?.image_url && (
-                            <img
+                            <Thumb
                               className="kit-img"
                               src={imageUrl(relicData.image_url)}
                               alt={t("{name} - Slay the Spire 2 Relic", {
@@ -838,7 +839,7 @@ export default function CharacterDetail({
                       className="kit-row"
                     >
                       {relic.image_url && (
-                        <img
+                        <Thumb
                           className="kit-img"
                           src={imageUrl(relic.image_url)}
                           alt={t("{name} - Slay the Spire 2 Relic", {

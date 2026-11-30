@@ -33,6 +33,7 @@ import {
   type NamedMap,
   type ShopItem,
 } from "./live-shared";
+import Thumb from "@/app/components/Thumb";
 
 function Gold({ cost }: { cost?: number }) {
   if (cost == null) return null;
@@ -142,8 +143,7 @@ export function LiveEventPanel({
                           bp={bp}
                           className="block shrink-0"
                         >
-                          {/* eslint-disable-next-line @next/next/no-img-element */}
-                          <img
+                          <Thumb
                             src={imageUrl(
                               relics?.[cleanId(o.relic)]?.image_url ||
                                 `/static/images/relics/${cleanId(o.relic).toLowerCase()}.png`,
@@ -226,7 +226,7 @@ function ShopSection({
                   portrait={info?.image_url}
                 />
               ) : (
-                <img
+                <Thumb
                   src={
                     portrait ||
                     imageUrl(
@@ -457,7 +457,7 @@ export function LiveLootPanel({
                 className="block shrink-0"
               >
                 {info?.image_url ? (
-                  <img
+                  <Thumb
                     src={imageUrl(info.image_url)}
                     alt={info.name}
                     className="h-9 w-9 object-contain"
@@ -547,7 +547,7 @@ export function LiveLootPanel({
                 className="block shrink-0"
               >
                 {info?.image_url ? (
-                  <img
+                  <Thumb
                     src={imageUrl(info.image_url)}
                     alt={info.name}
                     className="h-9 w-9 object-contain"

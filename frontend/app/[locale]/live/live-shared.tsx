@@ -16,6 +16,7 @@ import TwitchIcon from "@/app/components/TwitchIcon";
 import CardImage from "@/app/components/CardImage";
 import { createPoller, type PollRound } from "@/lib/poll";
 import { useIdMap } from "@/lib/use-id-map";
+import Thumb from "@/app/components/Thumb";
 
 export { useIdMap };
 
@@ -720,7 +721,7 @@ export function EnemyCircle({
       className={`relative inline-flex ${className} shrink-0 rounded-full overflow-hidden border border-[var(--border-subtle)] bg-[var(--bg-primary)]`}
       title={monsterName(id, monsters)}
     >
-      <img
+      <Thumb
         src={src}
         alt={monsterName(id, monsters)}
         className="w-full h-full object-cover object-top"

@@ -5,6 +5,7 @@ import { useSortable } from "@dnd-kit/sortable";
 import { CSS } from "@dnd-kit/utilities";
 import { useT } from "@/lib/i18n";
 import type { TierEntity } from "./types";
+import Thumb from "@/app/components/Thumb";
 
 /** Presentational chip: the entity art, or its name if there's no image.
  * Used inside sortable items, the drag overlay, and the read-only view.
@@ -45,8 +46,7 @@ export const Chip = memo(function Chip({
         } ${dragging ? "shadow-lg" : ""}`}
       >
         {entity.image ? (
-          // eslint-disable-next-line @next/next/no-img-element
-          <img
+          <Thumb
             src={entity.image}
             alt={entity.name}
             draggable={false}

@@ -12,6 +12,7 @@ import { markBetaUnlocks } from "@/lib/unlocks-merge";
 const API = process.env.NEXT_PUBLIC_API_URL ?? "http://localhost:8000";
 import { imageUrl, fullCardUrl } from "@/lib/image-url";
 import { textColor } from "@/lib/character-colors";
+import Thumb from "@/app/components/Thumb";
 
 interface UnlockEntity {
   beta?: boolean;
@@ -166,7 +167,7 @@ function UnlockItem({ item, bp }: { item: GroupItem; bp: string }) {
         className={`flex items-center justify-center ${item.type === "relics" || item.type === "potions" ? "h-16" : "h-24"}`}
       >
         {src && (
-          <img
+          <Thumb
             src={src}
             alt=""
             loading="lazy"

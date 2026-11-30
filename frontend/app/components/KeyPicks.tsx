@@ -2,6 +2,7 @@
 
 import { useMemo, useState } from "react";
 import CardImage from "@/app/components/CardImage";
+import Thumb from "@/app/components/Thumb";
 import { CDN_BASE, imageUrl } from "@/lib/image-url";
 import { cardRenderChannel } from "@/lib/card-fallback";
 import { useT } from "@/lib/i18n";
@@ -83,7 +84,7 @@ export default function KeyPicks({
         const label = killed ? `${t("Killed by")} ${name}` : name;
         return (
           <span key={`b-${b.id}-${i}`} className="relative inline-flex">
-            <img
+            <Thumb
               src={`${CDN_BASE}/monsters/${b.monster.toLowerCase()}.webp`}
               alt={label}
               title={label}
@@ -121,7 +122,7 @@ export default function KeyPicks({
         if (!src)
           return <span key={`r-${id}`} className="h-7 w-7" title={name} />;
         return (
-          <img
+          <Thumb
             key={`r-${id}`}
             src={src}
             alt={name}
@@ -175,7 +176,7 @@ function KeyCardIcon({
       onMouseEnter={() => setOpen(true)}
       onMouseLeave={() => setOpen(false)}
     >
-      <img src={src} alt={name} loading="lazy" className={frame} />
+      <Thumb src={src} alt={name} loading="lazy" className={frame} />
       {open && (
         <span className="pointer-events-none absolute left-1/2 -translate-x-1/2 bottom-full mb-2 w-40 z-50">
           <CardImage

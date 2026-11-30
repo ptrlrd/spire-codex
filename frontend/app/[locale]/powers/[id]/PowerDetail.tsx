@@ -21,6 +21,7 @@ import { imageUrl } from "@/lib/image-url";
 import "@/app/card-revamp.css";
 import "@/app/power-ench-event-extra.css";
 import { SPINE_TEXT } from "@/lib/character-colors";
+import Thumb from "@/app/components/Thumb";
 
 const API = process.env.NEXT_PUBLIC_API_URL ?? "http://localhost:8000";
 
@@ -235,7 +236,7 @@ export default function PowerDetail({
                         className="cardlink"
                       >
                         {card.image_url && (
-                          <img
+                          <Thumb
                             className="cardimg xs"
                             src={imageUrl(card.image_url)}
                             alt=""

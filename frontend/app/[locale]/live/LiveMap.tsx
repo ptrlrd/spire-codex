@@ -38,6 +38,7 @@ import {
   type MonsterMap,
   type Reveal,
 } from "./live-shared";
+import Thumb from "@/app/components/Thumb";
 
 // Per-node-type styling. Types arrive lowercase; an unrecognized type falls
 // back to the neutral "node" entry so a new map symbol never breaks rendering.
@@ -299,7 +300,7 @@ function RewardRow({
   return (
     <li className="flex items-center gap-1.5">
       {src ? (
-        <img
+        <Thumb
           src={src}
           alt=""
           className="h-4 w-4 shrink-0 object-contain"

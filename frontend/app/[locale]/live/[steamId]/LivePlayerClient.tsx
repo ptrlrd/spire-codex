@@ -56,6 +56,7 @@ import {
   type MonsterMap,
   CompetitiveTag,
 } from "../live-shared";
+import Thumb from "@/app/components/Thumb";
 
 const POLL_MS = 4_000;
 
@@ -94,7 +95,7 @@ function TickerRow({
       const info = cat.cards[id];
       if (info?.image_url) {
         icon = (
-          <img
+          <Thumb
             src={imageUrl(info.image_url)}
             alt=""
             className="w-6 h-6 object-contain"
@@ -130,7 +131,7 @@ function TickerRow({
       const info = cat.cards[id];
       if (info?.image_url) {
         icon = (
-          <img
+          <Thumb
             src={imageUrl(info.image_url)}
             alt=""
             className="w-6 h-6 object-contain opacity-60"
@@ -161,7 +162,7 @@ function TickerRow({
       const info = cat.potions[id];
       if (info?.image_url) {
         icon = (
-          <img
+          <Thumb
             src={imageUrl(info.image_url)}
             alt=""
             className="w-6 h-6 object-contain"
@@ -205,7 +206,7 @@ function TickerRow({
       const img = relic?.image_url || card?.image_url || potion?.image_url;
       if (img) {
         icon = (
-          <img
+          <Thumb
             src={imageUrl(img)}
             alt=""
             className="w-6 h-6 object-contain"
@@ -262,7 +263,7 @@ function TickerRow({
       const info = cat.relics[id];
       if (info?.image_url) {
         icon = (
-          <img
+          <Thumb
             src={imageUrl(info.image_url)}
             alt=""
             className="w-6 h-6 object-contain"
@@ -316,7 +317,7 @@ function TickerRow({
       const img = card?.image_url || potion?.image_url || relic?.image_url;
       if (img) {
         icon = (
-          <img
+          <Thumb
             src={imageUrl(img)}
             alt=""
             className="w-6 h-6 object-contain"
@@ -381,7 +382,7 @@ function TickerRow({
       const info = cat.cards[id];
       if (info?.image_url) {
         icon = (
-          <img
+          <Thumb
             src={imageUrl(info.image_url)}
             alt=""
             className="w-6 h-6 object-contain"
@@ -1241,7 +1242,7 @@ function LivePlayerBody() {
                   bp={bp}
                   className="block shrink-0"
                 >
-                  <img
+                  <Thumb
                     src={src}
                     alt={info?.name || displayName(`RELIC.${raw}`)}
                     className="w-11 h-11 object-contain"

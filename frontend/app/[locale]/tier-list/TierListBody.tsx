@@ -20,6 +20,7 @@ import { imageUrl } from "@/lib/image-url";
 import LocalizedCardImage from "@/app/components/LocalizedCardImage";
 import { LANG_HREFLANG, type LangCode } from "@/lib/languages";
 import { fmtDatePacific } from "@/lib/pacific";
+import Thumb from "@/app/components/Thumb";
 
 const API_INTERNAL =
   process.env.API_INTERNAL_URL ||
@@ -368,7 +369,7 @@ export async function TierListBody({ lang }: { lang: Locale }) {
                           className="flex flex-col items-center gap-1 w-20 p-2 rounded border border-[var(--border-subtle)] bg-[var(--bg-primary)] hover:border-[var(--accent-gold)]/50 transition-colors"
                         >
                           {ent.image_url && (
-                            <img
+                            <Thumb
                               src={imageUrl(ent.image_url)}
                               alt={ent.name}
                               className="w-12 h-12 object-contain"
