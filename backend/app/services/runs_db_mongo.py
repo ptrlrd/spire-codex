@@ -1055,6 +1055,87 @@ def _shop_purchases(data: dict) -> list[str]:
     return sorted(bought)
 
 
+def _as_list(value) -> list:
+    if isinstance(value, list):
+        return value
+    return [] if value is None else [value]
+
+
+def history_digest(history) -> dict:
+    """The three things the site reads out of a run's per-room history, so
+    the run document can carry these instead of the history itself: boss
+    model ids per act, every ancient relic offer, and every shop potion
+    offer. Counts every seat's offers, like the aggregations it replaces."""
+    boss_rooms: list[list] = []
+    ancient_choices: list[dict] = []
+    shop_potions: list[dict] = []
+    for act in history if isinstance(history, list) else []:
+        bosses: list = []
+        for floor in act if isinstance(act, list) else []:
+            if not isinstance(floor, dict):
+                continue
+            rooms = [r for r in _as_list(floor.get("rooms")) if isinstance(r, dict)]
+            bosses.extend(
+                r.get("model_id")
+                for r in rooms
+                if str(r.get("room_type") or "").lower() == "boss"
+            )
+            is_shop = any(r.get("room_type") == "shop" for r in rooms)
+            for ps in _as_list(floor.get("player_stats")):
+                if not isinstance(ps, dict):
+                    continue
+                for choice in _as_list(ps.get("ancient_choice")):
+                    if isinstance(choice, dict):
+                        ancient_choices.append(
+                            {
+                                "id": choice.get("TextKey"),
+                                "picked": bool(choice.get("was_chosen")),
+                            }
+                        )
+                if not is_shop:
+                    continue
+                for choice in _as_list(ps.get("potion_choices")):
+                    if isinstance(choice, dict):
+                        shop_potions.append(
+                            {
+                                "id": choice.get("choice"),
+                                "picked": bool(choice.get("was_picked")),
+                            }
+                        )
+        boss_rooms.append(bosses)
+    return {
+        "boss_rooms": boss_rooms,
+        "ancient_choices": ancient_choices,
+        "shop_potions": shop_potions,
+    }
+
+
+def _merge_offer_rows(*groups) -> list[dict]:
+    merged: dict = {}
+    for rows in groups:
+        for r in rows:
+            row = merged.setdefault(
+                r["_id"], {"_id": r["_id"], "picked": 0, "offered": 0}
+            )
+            row["picked"] += r.get("picked", 0)
+            row["offered"] += r.get("offered", 0)
+    return list(merged.values())
+
+
+def _digest_offer_pipeline(match: dict, field: str) -> list[dict]:
+    return [
+        {"$match": {**match, field: {"$exists": True}}},
+        {"$unwind": f"${field}"},
+        {
+            "$group": {
+                "_id": f"${field}.id",
+                "picked": {"$sum": {"$cond": [f"${field}.picked", 1, 0]}},
+                "offered": {"$sum": 1},
+            }
+        },
+    ]
+
+
 def _played_at_from_blob(data: dict) -> datetime:
     """When the run was actually played: the blob's epoch start_time. Bounded
     to [2020, now+1d] so a client with a broken clock can't pin itself to the
@@ -1220,6 +1301,7 @@ def _submit_player_run(
         # JSON has more fields we don't need at aggregation time, so
         # we keep the projection narrow to bound doc size.
         "map_point_history": data.get("map_point_history", []),
+        **history_digest(data.get("map_point_history")),
     }
 
     if is_uploader:
@@ -1997,9 +2079,9 @@ def get_stats(
     # So we count offers/buys only from potions seen on a shop shelf: walk
     # map_point_history -> shop locations -> potion_choices. `used` stays a
     # run-level usage metric (independent of where the potion came from).
-    potion_shop = agg(
+    potion_shop_legacy = agg(
         [
-            {"$match": match},
+            {"$match": {**match, "shop_potions": {"$exists": False}}},
             {"$unwind": "$map_point_history"},  # acts -> one act (list of locations)
             {"$unwind": "$map_point_history"},  # locations -> one location dict
             {"$match": {"map_point_history.rooms.room_type": "shop"}},
@@ -2022,6 +2104,9 @@ def get_stats(
                 }
             },
         ]
+    )
+    potion_shop = _merge_offer_rows(
+        agg(_digest_offer_pipeline(match, "shop_potions")), potion_shop_legacy
     )
     potion_used_rows = agg(
         [
@@ -2698,61 +2783,62 @@ def _projection_row() -> dict:
     }
 
 
+_LEGACY_BOSS_ROOMS = {
+    "$map": {
+        "input": {
+            "$cond": [
+                {"$isArray": "$map_point_history"},
+                "$map_point_history",
+                [],
+            ]
+        },
+        "as": "act",
+        "in": {
+            "$map": {
+                "input": {
+                    "$filter": {
+                        "input": {
+                            "$reduce": {
+                                "input": {
+                                    "$cond": [{"$isArray": "$$act"}, "$$act", []]
+                                },
+                                "initialValue": [],
+                                "in": {
+                                    "$concatArrays": [
+                                        "$$value",
+                                        {
+                                            "$cond": [
+                                                {"$isArray": "$$this.rooms"},
+                                                "$$this.rooms",
+                                                [],
+                                            ]
+                                        },
+                                    ]
+                                },
+                            }
+                        },
+                        "as": "r",
+                        "cond": {
+                            "$eq": [
+                                {"$toLower": {"$ifNull": ["$$r.room_type", ""]}},
+                                "boss",
+                            ]
+                        },
+                    }
+                },
+                "as": "r",
+                "in": "$$r.model_id",
+            }
+        },
+    }
+}
 _KEY_PICK_FIELDS = {
     "deck.id": 1,
     "deck.upgraded": 1,
     "deck.floor_added": 1,
     "relics.id": 1,
     "relics.floor_added": 1,
-    "boss_rooms": {
-        "$map": {
-            "input": {
-                "$cond": [
-                    {"$isArray": "$map_point_history"},
-                    "$map_point_history",
-                    [],
-                ]
-            },
-            "as": "act",
-            "in": {
-                "$map": {
-                    "input": {
-                        "$filter": {
-                            "input": {
-                                "$reduce": {
-                                    "input": {
-                                        "$cond": [{"$isArray": "$$act"}, "$$act", []]
-                                    },
-                                    "initialValue": [],
-                                    "in": {
-                                        "$concatArrays": [
-                                            "$$value",
-                                            {
-                                                "$cond": [
-                                                    {"$isArray": "$$this.rooms"},
-                                                    "$$this.rooms",
-                                                    [],
-                                                ]
-                                            },
-                                        ]
-                                    },
-                                }
-                            },
-                            "as": "r",
-                            "cond": {
-                                "$eq": [
-                                    {"$toLower": {"$ifNull": ["$$r.room_type", ""]}},
-                                    "boss",
-                                ]
-                            },
-                        }
-                    },
-                    "as": "r",
-                    "in": "$$r.model_id",
-                }
-            },
-        }
-    },
+    "boss_rooms": {"$ifNull": ["$boss_rooms", _LEGACY_BOSS_ROOMS]},
 }
 
 
@@ -4293,9 +4379,9 @@ def get_user_picks(steam_id: str) -> dict[str, dict]:
     # picked when was_chosen. Single-player accurate; in multiplayer this counts
     # every seat's offers in the run (map_point_history holds all players).
     A = "$map_point_history"
-    ancients = coll.aggregate(
+    legacy_ancients = coll.aggregate(
         [
-            {"$match": mine},
+            {"$match": {**mine, "ancient_choices": {"$exists": False}}},
             {"$unwind": A},  # acts -> one act (a list of floors)
             {"$unwind": A},  # floors -> one floor (a dict)
             {"$unwind": f"{A}.player_stats"},
@@ -4319,6 +4405,12 @@ def get_user_picks(steam_id: str) -> dict[str, dict]:
         allowDiskUse=True,
     )
 
+    ancients = _merge_offer_rows(
+        coll.aggregate(
+            _digest_offer_pipeline(mine, "ancient_choices"), allowDiskUse=True
+        ),
+        legacy_ancients,
+    )
     return {"cards": tally(cards), "ancients": tally(ancients)}
 
 
