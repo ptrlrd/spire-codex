@@ -33,6 +33,24 @@ def test_empty_file_falls_back_to_mongo_blob(run_dir, monkeypatch):
     assert json.loads(text) == {"seed": "S1"}
 
 
+def test_blob_is_read_before_the_file(run_dir, monkeypatch):
+    (run_dir / "runs" / "both01.json").write_text(json.dumps({"seed": "FILE"}))
+    monkeypatch.setenv("MONGO_URL", "mongodb://unused")
+    from app.services import runs_db_mongo
+
+    monkeypatch.setattr(runs_db_mongo, "get_run_blob", lambda h: {"seed": "BLOB"})
+    assert json.loads(runs_router._load_run_blob("both01")) == {"seed": "BLOB"}
+
+
+def test_file_is_used_when_the_blob_is_missing(run_dir, monkeypatch):
+    (run_dir / "runs" / "file01.json").write_text(json.dumps({"seed": "FILE"}))
+    monkeypatch.setenv("MONGO_URL", "mongodb://unused")
+    from app.services import runs_db_mongo
+
+    monkeypatch.setattr(runs_db_mongo, "get_run_blob", lambda h: None)
+    assert json.loads(runs_router._load_run_blob("file01")) == {"seed": "FILE"}
+
+
 def test_empty_file_without_blob_is_a_miss_and_not_cached(run_dir, monkeypatch):
     path = run_dir / "runs" / "dead01.json"
     path.write_text("")
