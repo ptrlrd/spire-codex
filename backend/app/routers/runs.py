@@ -75,20 +75,22 @@ _STAT_FILTER_TO_BRACKET = {
 
 @lru_cache(maxsize=256)
 def _load_run_blob_cached(run_hash: str) -> str:
-    """Read a run JSON file once and serve from memory thereafter.
+    """A run's uploaded JSON as text, kept in memory after the first read.
 
-    Run files are immutable once submitted, so a cache is safe — the only
-    way the contents change is the multiplayer-sibling fallback below
-    `shutil.copy2`'ing a sibling's file in, which happens at most once per
-    `run_hash` (the next request hits the file directly). Returning the
-    raw text keeps FastAPI from re-serializing on every request, which
-    matters when a scraper enumerates hashes and turns the worker into a
-    json.dumps loop.
+    The stored blob is read first and the run file is the fallback, the same
+    order every other reader uses. Returning text keeps FastAPI from
+    serializing again on every request.
 
     Raises FileNotFoundError on a miss so lru_cache never stores it: a
     cached None used to serve stale 404s for a hash requested moments
     before its run finished submitting, until eviction or an admin action.
     """
+    if os.environ.get("MONGO_URL", "").strip():
+        from ..services.runs_db_mongo import get_run_blob
+
+        blob = get_run_blob(run_hash)
+        if blob is not None:
+            return json.dumps(blob, ensure_ascii=False)
     run_file = _data_dir / "runs" / f"{run_hash}.json"
     if run_file.exists():
         with open(run_file, "r", encoding="utf-8") as f:
@@ -98,12 +100,6 @@ def _load_run_blob_cached(run_hash: str) -> str:
             return text
         except ValueError:
             logger.warning("run file %s is empty or truncated", run_hash)
-    if os.environ.get("MONGO_URL", "").strip():
-        from ..services.runs_db_mongo import get_run_blob
-
-        blob = get_run_blob(run_hash)
-        if blob is not None:
-            return json.dumps(blob, ensure_ascii=False)
     raise FileNotFoundError(run_hash)
 
 
