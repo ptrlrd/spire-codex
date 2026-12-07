@@ -62,5 +62,13 @@
     "url": "https://gamerofpassion.com/slay-the-spire-2-card-win-rates/",
     "category": "content",
     "author": "Gamer of Passion"
+  },
+  {
+    "id": "spire-library",
+    "name": "Spire Library",
+    "description": "Interactive card matrix and filter explorer for Slay the Spire 2. Browse character and specialty card pools, build custom filter rows by rarity, type, cost, powers, effects, or keywords, and toggle upgraded card renders on an infinite pan-and-zoom canvas. Powered by Spire Codex data and card renders.",
+    "url": "https://spire-library.dnery.dev/",
+    "category": "tool",
+    "author": "dnery"
   }
 ]
