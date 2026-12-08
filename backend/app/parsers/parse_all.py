@@ -139,4 +139,8 @@ if __name__ == "__main__":
 
     parse_mechanics_constants()
 
+    from card_enchantment_parser import main as parse_card_enchantments
+
+    parse_card_enchantments()
+
     print("\n=== Done! ===")
