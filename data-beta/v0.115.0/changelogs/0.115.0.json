@@ -1,0 +1,1322 @@
+{
+  "app_id": 2868840,
+  "game_version": "0.115.0",
+  "build_id": "27301894",
+  "tag": "0.115.0",
+  "date": "2026-12-10",
+  "title": "Beta Patch Notes - v0.115.0",
+  "from_ref": "data-beta/v0.114.0/eng",
+  "to_ref": "data-beta/v0.115.0/eng",
+  "summary": {
+    "added": 1,
+    "removed": 0,
+    "changed": 48
+  },
+  "categories": [
+    {
+      "id": "cards",
+      "name": "Cards",
+      "old_count": 717,
+      "new_count": 717,
+      "changed": [
+        {
+          "id": "ANGUISH",
+          "name": "Anguish",
+          "changes": [
+            {
+              "field": "upgrade.calculationbase",
+              "old": "+1",
+              "new": "+2"
+            },
+            {
+              "field": "upgrade.extradamage",
+              "old": "+1",
+              "new": "+2"
+            },
+            {
+              "field": "upgrade_description",
+              "old": "Deal 6 damage.\nDeals 7 additional damage for each [gold]Sadness[/gold] you ha...",
+              "new": "Deal 6 damage.\nDeals 8 additional damage for each [gold]Sadness[/gold] you ha..."
+            }
+          ]
+        },
+        {
+          "id": "ARROW_STAB",
+          "name": "Arrow Stab",
+          "changes": [
+            {
+              "field": "damage",
+              "old": "13",
+              "new": "14"
+            },
+            {
+              "field": "description",
+              "old": "Deal 13 damage.\nGain 6 [gold]Aim[/gold].",
+              "new": "Deal 14 damage.\nGain 6 [gold]Aim[/gold]."
+            },
+            {
+              "field": "upgrade.damage",
+              "old": "+2",
+              "new": "+3"
+            },
+            {
+              "field": "upgrade_description",
+              "old": "Deal 15 damage.\nGain 8 [gold]Aim[/gold].",
+              "new": "Deal 17 damage.\nGain 8 [gold]Aim[/gold]."
+            },
+            {
+              "field": "vars.Damage",
+              "old": "13",
+              "new": "14"
+            }
+          ]
+        },
+        {
+          "id": "BLIGHT_STRIKE",
+          "name": "Blight Strike",
+          "changes": [
+            {
+              "field": "damage",
+              "old": "8",
+              "new": "9"
+            },
+            {
+              "field": "description",
+              "old": "Deal 8 damage.\nApply [gold]Doom[/gold] equal to damage dealt.",
+              "new": "Deal 9 damage.\nApply [gold]Doom[/gold] equal to damage dealt."
+            },
+            {
+              "field": "upgrade_description",
+              "old": "Deal 10 damage.\nApply [gold]Doom[/gold] equal to damage dealt.",
+              "new": "Deal 11 damage.\nApply [gold]Doom[/gold] equal to damage dealt."
+            },
+            {
+              "field": "vars.Damage",
+              "old": "8",
+              "new": "9"
+            }
+          ]
+        },
+        {
+          "id": "BLOSSOM_SHOT",
+          "name": "Blossom Shot",
+          "changes": [
+            {
+              "field": "damage",
+              "old": "11",
+              "new": "14"
+            },
+            {
+              "field": "description",
+              "old": "[gold]Shoot[/gold] an Arrow to deal 11 damage and gain [gold]Stretch[/gold] e...",
+              "new": "[gold]Shoot[/gold] an Arrow to deal 14 damage and gain [gold]Stretch[/gold] e..."
+            },
+            {
+              "field": "upgrade.damage",
+              "old": "+3",
+              "new": "+4"
+            },
+            {
+              "field": "upgrade_description",
+              "old": "[gold]Shoot[/gold] an Arrow to deal 14 damage and gain [gold]Stretch[/gold] e...",
+              "new": "[gold]Shoot[/gold] an Arrow to deal 18 damage and gain [gold]Stretch[/gold] e..."
+            },
+            {
+              "field": "vars.Damage",
+              "old": "11",
+              "new": "14"
+            }
+          ]
+        },
+        {
+          "id": "CHO_CHORUS",
+          "name": "Cho Chorus",
+          "changes": [
+            {
+              "field": "block",
+              "old": "14",
+              "new": "10"
+            },
+            {
+              "field": "cost",
+              "old": "3",
+              "new": "2"
+            },
+            {
+              "field": "description",
+              "old": "Gain 14 [gold]Block[/gold].\nPlay ALL “Wah” and “Ki” cards in your [gold]Hand[...",
+              "new": "Gain 10 [gold]Block[/gold].\nPlay ALL “Wah” and “Ki” cards in your [gold]Hand[..."
+            },
+            {
+              "field": "upgrade_description",
+              "old": "Gain 18 [gold]Block[/gold].\nPlay ALL “Wah” and “Ki” cards in your [gold]Hand[...",
+              "new": "Gain 14 [gold]Block[/gold].\nPlay ALL “Wah” and “Ki” cards in your [gold]Hand[..."
+            },
+            {
+              "field": "vars.Block",
+              "old": "14",
+              "new": "10"
+            }
+          ]
+        },
+        {
+          "id": "CHO_LIMBS",
+          "name": "Cho Limbs",
+          "changes": [
+            {
+              "field": "description",
+              "old": "Gain 5 [gold]Block[/gold] twice.\nCosts 2 less [energy:1] if you have a [gold]...",
+              "new": "Gain 5 [gold]Block[/gold] twice.\nCosts 2 less [energy:1] if you have a “Wah” ..."
+            },
+            {
+              "field": "description_raw",
+              "old": "Gain {Block:diff()} [gold]Block[/gold] twice.\nCosts 2 less {energyPrefix:ener...",
+              "new": "Gain {Block:diff()} [gold]Block[/gold] twice.\nCosts 2 less {energyPrefix:ener..."
+            },
+            {
+              "field": "upgrade_description",
+              "old": "Gain 7 [gold]Block[/gold] twice.\nCosts 2 less [energy:1] if you have a [gold]...",
+              "new": "Gain 7 [gold]Block[/gold] twice.\nCosts 2 less [energy:1] if you have a “Wah” ..."
+            }
+          ]
+        },
+        {
+          "id": "CODA",
+          "name": "Coda",
+          "changes": [
+            {
+              "field": "damage",
+              "old": "40",
+              "new": "45"
+            },
+            {
+              "field": "description",
+              "old": "Deal 40 damage.\nCosts 2 less [energy:1] for each [gold]Melody[/gold] you have.",
+              "new": "Deal 45 damage.\nCosts 2 less [energy:1] for each [gold]Melody[/gold] you have."
+            },
+            {
+              "field": "upgrade_description",
+              "old": "Deal 55 damage.\nCosts 2 less [energy:1] for each [gold]Melody[/gold] you have.",
+              "new": "Deal 60 damage.\nCosts 2 less [energy:1] for each [gold]Melody[/gold] you have."
+            },
+            {
+              "field": "vars.Damage",
+              "old": "40",
+              "new": "45"
+            }
+          ]
+        },
+        {
+          "id": "COMPOST",
+          "name": "Compost",
+          "changes": [
+            {
+              "field": "description",
+              "old": "Whenever an enemy dies, ALL players gain [energy:1].",
+              "new": "Whenever ANYONE dies, ALL players gain [energy:1]."
+            },
+            {
+              "field": "description_raw",
+              "old": "Whenever an enemy dies, ALL players gain {Energy:energyIcons()}.",
+              "new": "Whenever ANYONE dies, ALL players gain {Energy:energyIcons()}."
+            },
+            {
+              "field": "upgrade_description",
+              "old": "Whenever an enemy dies, ALL players gain [energy:2].",
+              "new": "Whenever ANYONE dies, ALL players gain [energy:2]."
+            }
+          ]
+        },
+        {
+          "id": "DEATH_MARCH",
+          "name": "Death March",
+          "changes": [
+            {
+              "field": "cost",
+              "old": "1",
+              "new": "0"
+            },
+            {
+              "field": "damage",
+              "old": "8",
+              "new": "4"
+            },
+            {
+              "field": "description",
+              "old": "Deal 8 damage.\nDeals 4 additional damage for each card drawn during your turn.",
+              "new": "Deal 4 damage.\nDeals 4 additional damage for each card drawn during your turn."
+            },
+            {
+              "field": "upgrade.calculationbase",
+              "old": "+1",
+              "new": "+2"
+            },
+            {
+              "field": "upgrade_description",
+              "old": "Deal 8 damage.\nDeals 6 additional damage for each card drawn during your turn.",
+              "new": "Deal 4 damage.\nDeals 6 additional damage for each card drawn during your turn."
+            },
+            {
+              "field": "vars.CalculatedDamage",
+              "old": "8",
+              "new": "4"
+            },
+            {
+              "field": "vars.CalculationBase",
+              "old": "8",
+              "new": "4"
+            }
+          ]
+        },
+        {
+          "id": "DISLIKE_YOU",
+          "name": "Dislike You",
+          "changes": [
+            {
+              "field": "description",
+              "old": "Deal 8 damage.\nThe enemy takes 50% additional damage from [gold]Shots[/gold] ...",
+              "new": "Deal 8 damage.\nThe enemy takes 50% additional damage from the next [gold]Shot..."
+            },
+            {
+              "field": "description_raw",
+              "old": "Deal {Damage:diff()} damage.\nThe enemy takes {DislikeYouPower:diff()}% additi...",
+              "new": "Deal {Damage:diff()} damage.\nThe enemy takes {DislikeYouPower:diff()}% additi..."
+            },
+            {
+              "field": "upgrade_description",
+              "old": "Deal 9 damage.\nThe enemy takes 75% additional damage from [gold]Shots[/gold] ...",
+              "new": "Deal 9 damage.\nThe enemy takes 75% additional damage from the next [gold]Shot..."
+            }
+          ]
+        },
+        {
+          "id": "EPIC_RETRIEVAL",
+          "name": "Epic Retrieval",
+          "changes": [
+            {
+              "field": "damage",
+              "old": "15",
+              "new": "16"
+            },
+            {
+              "field": "description",
+              "old": "Deal 15 damage.\nIf this [gold]Dislodges[/gold] an [gold]Arrow[/gold], gain [e...",
+              "new": "Deal 16 damage.\nIf this [gold]Dislodges[/gold] an [gold]Arrow[/gold], gain [e..."
+            },
+            {
+              "field": "upgrade_description",
+              "old": "Deal 20 damage.\nIf this [gold]Dislodges[/gold] an [gold]Arrow[/gold], gain [e...",
+              "new": "Deal 21 damage.\nIf this [gold]Dislodges[/gold] an [gold]Arrow[/gold], gain [e..."
+            },
+            {
+              "field": "vars.Damage",
+              "old": "15",
+              "new": "16"
+            }
+          ]
+        },
+        {
+          "id": "FEAR",
+          "name": "Fear",
+          "changes": [
+            {
+              "field": "damage",
+              "old": "7",
+              "new": "none"
+            },
+            {
+              "field": "description",
+              "old": "Deal 7 damage.\nApply 1 [gold]Vulnerable[/gold].",
+              "new": "Apply 2 [gold]Vulnerable[/gold]."
+            },
+            {
+              "field": "description_raw",
+              "old": "Deal {Damage:diff()} damage.\nApply {VulnerablePower:diff()} [gold]Vulnerable[...",
+              "new": "Apply {VulnerablePower:diff()} [gold]Vulnerable[/gold]."
+            },
+            {
+              "field": "powers_applied[0].amount",
+              "old": "1",
+              "new": "2"
+            },
+            {
+              "field": "type",
+              "old": "Attack",
+              "new": "Skill"
+            },
+            {
+              "field": "type_key",
+              "old": "Attack",
+              "new": "Skill"
+            },
+            {
+              "field": "upgrade.damage",
+              "old": "+1",
+              "new": "none"
+            },
+            {
+              "field": "upgrade_description",
+              "old": "Deal 8 damage.\nApply 2 [gold]Vulnerable[/gold].",
+              "new": "Apply 3 [gold]Vulnerable[/gold]."
+            },
+            {
+              "field": "vars.Damage",
+              "old": "7",
+              "new": "none"
+            },
+            {
+              "field": "vars.Vulnerable",
+              "old": "1",
+              "new": "2"
+            },
+            {
+              "field": "vars.VulnerablePower",
+              "old": "1",
+              "new": "2"
+            }
+          ]
+        },
+        {
+          "id": "GROWTH",
+          "name": "Growth",
+          "changes": [
+            {
+              "field": "block",
+              "old": "8",
+              "new": "9"
+            },
+            {
+              "field": "description",
+              "old": "Gain 8 [gold]Block[/gold].\n[gold]Transform[/gold] 1 random [gold]Sadness[/gol...",
+              "new": "Gain 9 [gold]Block[/gold].\n[gold]Transform[/gold] 1 random [gold]Sadness[/gol..."
+            },
+            {
+              "field": "upgrade_description",
+              "old": "Gain 11 [gold]Block[/gold].\n[gold]Transform[/gold] 1 random [gold]Sadness[/go...",
+              "new": "Gain 12 [gold]Block[/gold].\n[gold]Transform[/gold] 1 random [gold]Sadness[/go..."
+            },
+            {
+              "field": "vars.Block",
+              "old": "8",
+              "new": "9"
+            }
+          ]
+        },
+        {
+          "id": "HARMONIC_SHIELD",
+          "name": "Harmonic Shield",
+          "changes": [
+            {
+              "field": "block",
+              "old": "4",
+              "new": "5"
+            },
+            {
+              "field": "damage",
+              "old": "none",
+              "new": "1"
+            },
+            {
+              "field": "description",
+              "old": "Gain 4 [gold]Block[/gold].\nGain 4 additional [gold]Block[/gold] for each [gol...",
+              "new": "Gain 5 [gold]Block[/gold].\nGain [gold]Block[/gold] an additional time for eac..."
+            },
+            {
+              "field": "description_raw",
+              "old": "Gain {CalculatedBlock:diff()} [gold]Block[/gold].\nGain {CalculationExtra:diff...",
+              "new": "Gain {Block:diff()} [gold]Block[/gold].\nGain [gold]Block[/gold] an additional..."
+            },
+            {
+              "field": "upgrade.block",
+              "old": "none",
+              "new": "+2"
+            },
+            {
+              "field": "upgrade.calculationbase",
+              "old": "+2",
+              "new": "none"
+            },
+            {
+              "field": "upgrade.calculationextra",
+              "old": "+2",
+              "new": "none"
+            },
+            {
+              "field": "upgrade_description",
+              "old": "Gain 6 [gold]Block[/gold].\nGain 6 additional [gold]Block[/gold] for each [gol...",
+              "new": "Gain 7 [gold]Block[/gold].\nGain [gold]Block[/gold] an additional time for eac..."
+            },
+            {
+              "field": "vars.Block",
+              "old": "none",
+              "new": "5"
+            },
+            {
+              "field": "vars.CalculationBase",
+              "old": "4",
+              "new": "1"
+            },
+            {
+              "field": "vars.CalculationExtra",
+              "old": "4",
+              "new": "1"
+            }
+          ]
+        },
+        {
+          "id": "HOBBLING_SHOT",
+          "name": "Hobbling Shot",
+          "changes": [
+            {
+              "field": "damage",
+              "old": "13",
+              "new": "12"
+            },
+            {
+              "field": "description",
+              "old": "[gold]Shoot[/gold] an [gold]Arrow[/gold] to deal 13 damage and apply 1 [gold]...",
+              "new": "[gold]Shoot[/gold] an [gold]Arrow[/gold] to deal 12 damage and apply 1 [gold]..."
+            },
+            {
+              "field": "upgrade.damage",
+              "old": "+1",
+              "new": "+2"
+            },
+            {
+              "field": "vars.Damage",
+              "old": "13",
+              "new": "12"
+            }
+          ]
+        },
+        {
+          "id": "KI_REST",
+          "name": "Ki Rest",
+          "changes": [
+            {
+              "field": "description",
+              "old": "Next turn, gain [energy:4].\nIf you have a [gold]Wah Melody[/gold] or [gold]Ch...",
+              "new": "Next turn, gain [energy:4].\nIf you have a “Wah” or “Cho” [gold]Melody[/gold],..."
+            },
+            {
+              "field": "description_raw",
+              "old": "Next turn, gain {Energy:energyIcons()}.\nIf you have a [gold]Wah Melody[/gold]...",
+              "new": "Next turn, gain {Energy:energyIcons()}.\nIf you have a “Wah” or “Cho” [gold]Me..."
+            },
+            {
+              "field": "upgrade_description",
+              "old": "Next turn, gain [energy:5].\nIf you have a [gold]Wah Melody[/gold] or [gold]Ch...",
+              "new": "Next turn, gain [energy:5].\nIf you have a “Wah” or “Cho” [gold]Melody[/gold],..."
+            }
+          ]
+        },
+        {
+          "id": "KI_VERSE",
+          "name": "Ki Verse",
+          "changes": [
+            {
+              "field": "description",
+              "old": "The next “Wah” or “Cho” card you play this turn is played an additional time.",
+              "new": "The next “Wah” or “Cho” card you play is played an additional time."
+            },
+            {
+              "field": "description_raw",
+              "old": "The next{KiVersePower:plural:| {:diff()}} “Wah” or “Cho” {KiVersePower:plural...",
+              "new": "The next{KiVersePower:plural:| {:diff()}} “Wah” or “Cho” {KiVersePower:plural..."
+            },
+            {
+              "field": "upgrade_description",
+              "old": "The next 2 “Wah” or “Cho” cards you play this turn are played an additional t...",
+              "new": "The next 2 “Wah” or “Cho” cards you play are played an additional time."
+            }
+          ]
+        },
+        {
+          "id": "LOCKED_IN",
+          "name": "Locked In",
+          "changes": [
+            {
+              "field": "cost",
+              "old": "1",
+              "new": "0"
+            },
+            {
+              "field": "keywords[0]",
+              "old": "none",
+              "new": "Exhaust"
+            },
+            {
+              "field": "keywords_key[0]",
+              "old": "none",
+              "new": "Exhaust"
+            },
+            {
+              "field": "upgrade.cost",
+              "old": "0",
+              "new": "none"
+            },
+            {
+              "field": "upgrade.remove_exhaust",
+              "old": "none",
+              "new": "yes"
+            }
+          ]
+        },
+        {
+          "id": "LULLABY",
+          "name": "Lullaby",
+          "changes": [
+            {
+              "field": "description",
+              "old": "When you gain every [gold]Melody[/gold], gain 12 [gold]Block[/gold].",
+              "new": "When you gain every [gold]Melody[/gold], gain 16 [gold]Block[/gold]."
+            },
+            {
+              "field": "powers_applied[0].amount",
+              "old": "12",
+              "new": "16"
+            },
+            {
+              "field": "upgrade_description",
+              "old": "When you gain every [gold]Melody[/gold], gain 16 [gold]Block[/gold].",
+              "new": "When you gain every [gold]Melody[/gold], gain 20 [gold]Block[/gold]."
+            },
+            {
+              "field": "vars.Lullaby",
+              "old": "12",
+              "new": "16"
+            },
+            {
+              "field": "vars.LullabyPower",
+              "old": "12",
+              "new": "16"
+            }
+          ]
+        },
+        {
+          "id": "NAIL",
+          "name": "Nail",
+          "changes": [
+            {
+              "field": "damage",
+              "old": "20",
+              "new": "25"
+            },
+            {
+              "field": "description",
+              "old": "If the enemy is [gold]Impaled[/gold], deal 20 damage and apply 2 [gold]Weak[/...",
+              "new": "If the enemy is [gold]Impaled[/gold], deal 25 damage and apply 2 [gold]Weak[/..."
+            },
+            {
+              "field": "upgrade_description",
+              "old": "If the enemy is [gold]Impaled[/gold], deal 25 damage and apply 3 [gold]Weak[/...",
+              "new": "If the enemy is [gold]Impaled[/gold], deal 30 damage and apply 3 [gold]Weak[/..."
+            },
+            {
+              "field": "vars.Damage",
+              "old": "20",
+              "new": "25"
+            }
+          ]
+        },
+        {
+          "id": "OPTIMISM",
+          "name": "Optimism",
+          "changes": [
+            {
+              "field": "cards_draw",
+              "old": "none",
+              "new": "1"
+            },
+            {
+              "field": "description_raw",
+              "old": "[gold]Exhaust[/gold] ALL [gold]Sadness[/gold] in your [gold]Hand[/gold].\nDraw...",
+              "new": "[gold]Exhaust[/gold] ALL [gold]Sadness[/gold] in your [gold]Hand[/gold].\nDraw..."
+            },
+            {
+              "field": "keywords[0]",
+              "old": "Exhaust",
+              "new": "none"
+            },
+            {
+              "field": "keywords_key[0]",
+              "old": "Exhaust",
+              "new": "none"
+            },
+            {
+              "field": "upgrade.cards",
+              "old": "none",
+              "new": "+1"
+            },
+            {
+              "field": "upgrade.remove_exhaust",
+              "old": "yes",
+              "new": "none"
+            },
+            {
+              "field": "upgrade_description",
+              "old": "none",
+              "new": "[gold]Exhaust[/gold] ALL [gold]Sadness[/gold] in your [gold]Hand[/gold].\nDraw..."
+            },
+            {
+              "field": "vars.Cards",
+              "old": "none",
+              "new": "1"
+            }
+          ]
+        },
+        {
+          "id": "SCULPTING_STRIKE",
+          "name": "Sculpting Strike",
+          "changes": [
+            {
+              "field": "cards_draw",
+              "old": "none",
+              "new": "1"
+            },
+            {
+              "field": "description",
+              "old": "Deal 9 damage.\nAdd [gold]Ethereal[/gold] to a card in your [gold]Hand[/gold].",
+              "new": "Deal 9 damage.\nAdd [gold]Ethereal[/gold] to 1 card in your [gold]Hand[/gold]."
+            },
+            {
+              "field": "description_raw",
+              "old": "Deal {Damage:diff()} damage.\nAdd [gold]Ethereal[/gold] to a card in your [gol...",
+              "new": "Deal {Damage:diff()} damage.\nAdd [gold]Ethereal[/gold] to {Cards:diff()} {Car..."
+            },
+            {
+              "field": "upgrade.cards",
+              "old": "none",
+              "new": "+1"
+            },
+            {
+              "field": "upgrade_description",
+              "old": "Deal 12 damage.\nAdd [gold]Ethereal[/gold] to a card in your [gold]Hand[/gold].",
+              "new": "Deal 12 damage.\nAdd [gold]Ethereal[/gold] to 2 cards in your [gold]Hand[/gold]."
+            },
+            {
+              "field": "vars.Cards",
+              "old": "none",
+              "new": "1"
+            }
+          ]
+        },
+        {
+          "id": "SHOW_OFF",
+          "name": "Show Off",
+          "changes": [
+            {
+              "field": "description",
+              "old": "Gain 5 [gold]Aim[/gold].\nIf a non-minion enemy dies this turn, permanently in...",
+              "new": "Gain 5 [gold]Aim[/gold].\nIf your next [gold]Shot[/gold] kills an enemy, perma..."
+            },
+            {
+              "field": "description_raw",
+              "old": "Gain {AimPower:diff()} [gold]Aim[/gold].\nIf a non-minion enemy dies this turn...",
+              "new": "Gain {AimPower:diff()} [gold]Aim[/gold].\nIf your next [gold]Shot[/gold] kills..."
+            },
+            {
+              "field": "powers_applied[1].amount",
+              "old": "2",
+              "new": "3"
+            },
+            {
+              "field": "upgrade_description",
+              "old": "Gain 5 [gold]Aim[/gold].\nIf a non-minion enemy dies this turn, permanently in...",
+              "new": "Gain 5 [gold]Aim[/gold].\nIf your next [gold]Shot[/gold] kills an enemy, perma..."
+            },
+            {
+              "field": "vars.ShowOff",
+              "old": "2",
+              "new": "3"
+            },
+            {
+              "field": "vars.ShowOffPower",
+              "old": "2",
+              "new": "3"
+            }
+          ]
+        },
+        {
+          "id": "SIMPLETON",
+          "name": "Simpleton",
+          "changes": [
+            {
+              "field": "cost",
+              "old": "2",
+              "new": "1"
+            }
+          ]
+        },
+        {
+          "id": "SONG_PATH",
+          "name": "Song Path",
+          "changes": [
+            {
+              "field": "description",
+              "old": "Whenever you gain a [gold]Cho Melody[/gold], gain 4 [gold]Block[/gold].",
+              "new": "Whenever you gain a “Cho” [gold]Melody[/gold], gain 4 [gold]Block[/gold]."
+            },
+            {
+              "field": "description_raw",
+              "old": "Whenever you gain a [gold]Cho Melody[/gold], gain {SongPathPower:diff()} [gol...",
+              "new": "Whenever you gain a “Cho” [gold]Melody[/gold], gain {SongPathPower:diff()} [g..."
+            },
+            {
+              "field": "upgrade_description",
+              "old": "Whenever you gain a [gold]Cho Melody[/gold], gain 6 [gold]Block[/gold].",
+              "new": "Whenever you gain a “Cho” [gold]Melody[/gold], gain 6 [gold]Block[/gold]."
+            }
+          ]
+        },
+        {
+          "id": "SOW",
+          "name": "Sow",
+          "changes": [
+            {
+              "field": "cost",
+              "old": "1",
+              "new": "2"
+            },
+            {
+              "field": "damage",
+              "old": "8",
+              "new": "12"
+            },
+            {
+              "field": "description",
+              "old": "Deal 8 damage to ALL enemies.",
+              "new": "Deal 12 damage to ALL enemies."
+            },
+            {
+              "field": "upgrade.damage",
+              "old": "+3",
+              "new": "+4"
+            },
+            {
+              "field": "upgrade_description",
+              "old": "Deal 11 damage to ALL enemies.",
+              "new": "Deal 16 damage to ALL enemies."
+            },
+            {
+              "field": "vars.Damage",
+              "old": "8",
+              "new": "12"
+            }
+          ]
+        },
+        {
+          "id": "STEADY_CADENCE",
+          "name": "Steady Cadence",
+          "changes": [
+            {
+              "field": "cost",
+              "old": "1",
+              "new": "0"
+            },
+            {
+              "field": "damage",
+              "old": "10",
+              "new": "0"
+            },
+            {
+              "field": "description",
+              "old": "Deal 10 damage.\nDraw 1 card for each [gold]Melody[/gold] you have.",
+              "new": "Draw 1 card for each [gold]Melody[/gold] you have.\nLose all [gold]Melodies[/g..."
+            },
+            {
+              "field": "description_raw",
+              "old": "Deal {Damage:diff()} damage.\nDraw 1 card for each [gold]Melody[/gold] you hav...",
+              "new": "Draw 1 card for each [gold]Melody[/gold] you have.\nLose all [gold]Melodies[/g..."
+            },
+            {
+              "field": "keywords[0]",
+              "old": "none",
+              "new": "Exhaust"
+            },
+            {
+              "field": "keywords_key[0]",
+              "old": "none",
+              "new": "Exhaust"
+            },
+            {
+              "field": "target",
+              "old": "AnyEnemy",
+              "new": "Self"
+            },
+            {
+              "field": "type",
+              "old": "Attack",
+              "new": "Skill"
+            },
+            {
+              "field": "type_key",
+              "old": "Attack",
+              "new": "Skill"
+            },
+            {
+              "field": "upgrade.damage",
+              "old": "+3",
+              "new": "none"
+            },
+            {
+              "field": "upgrade.remove_exhaust",
+              "old": "none",
+              "new": "yes"
+            },
+            {
+              "field": "upgrade_description",
+              "old": "Deal 13 damage.\nDraw 1 card for each [gold]Melody[/gold] you have.",
+              "new": "none"
+            },
+            {
+              "field": "vars.Damage",
+              "old": "10",
+              "new": "none"
+            }
+          ]
+        },
+        {
+          "id": "TIMBER",
+          "name": "Timber",
+          "changes": [
+            {
+              "field": "damage",
+              "old": "20",
+              "new": "22"
+            },
+            {
+              "field": "description",
+              "old": "Deal 20 damage.\nIf this kills an enemy, deal 30 damage to ALL enemies.",
+              "new": "Deal 22 damage.\nIf this kills an enemy, deal 30 damage to ALL enemies."
+            },
+            {
+              "field": "upgrade_description",
+              "old": "Deal 25 damage.\nIf this kills an enemy, deal 35 damage to ALL enemies.",
+              "new": "Deal 27 damage.\nIf this kills an enemy, deal 35 damage to ALL enemies."
+            },
+            {
+              "field": "vars.Damage",
+              "old": "20",
+              "new": "22"
+            }
+          ]
+        },
+        {
+          "id": "TRICK_SHOT",
+          "name": "Trick Shot",
+          "changes": [
+            {
+              "field": "damage",
+              "old": "12",
+              "new": "13"
+            },
+            {
+              "field": "description",
+              "old": "[gold]Shoot[/gold] an [gold]Arrow[/gold] to deal 12 damage and draw 2 cards.",
+              "new": "[gold]Shoot[/gold] an [gold]Arrow[/gold] to deal 13 damage and draw 2 cards."
+            },
+            {
+              "field": "upgrade_description",
+              "old": "[gold]Shoot[/gold] an [gold]Arrow[/gold] to deal 14 damage and draw 3 cards.",
+              "new": "[gold]Shoot[/gold] an [gold]Arrow[/gold] to deal 15 damage and draw 3 cards."
+            },
+            {
+              "field": "vars.Damage",
+              "old": "12",
+              "new": "13"
+            }
+          ]
+        },
+        {
+          "id": "TUNE",
+          "name": "Tune",
+          "changes": [
+            {
+              "field": "cards_draw",
+              "old": "1",
+              "new": "none"
+            },
+            {
+              "field": "cost",
+              "old": "1",
+              "new": "2"
+            },
+            {
+              "field": "description",
+              "old": "Whenever you gain a [gold]Ki Melody[/gold], [gold]Upgrade[/gold] a random car...",
+              "new": "Whenever you gain a “Ki” [gold]Melody[/gold], gain 8 [gold]Aim[/gold]."
+            },
+            {
+              "field": "description_raw",
+              "old": "Whenever you gain a [gold]Ki Melody[/gold], [gold]Upgrade[/gold] {Cards:choos...",
+              "new": "Whenever you gain a “Ki” [gold]Melody[/gold], gain {TunePower:diff()} [gold]A..."
+            },
+            {
+              "field": "powers_applied[0].amount",
+              "old": "none",
+              "new": "8"
+            },
+            {
+              "field": "powers_applied[0].power",
+              "old": "none",
+              "new": "Tune"
+            },
+            {
+              "field": "powers_applied[0].power_key",
+              "old": "none",
+              "new": "Tune"
+            },
+            {
+              "field": "upgrade.cards",
+              "old": "+1",
+              "new": "none"
+            },
+            {
+              "field": "upgrade.tunepower",
+              "old": "none",
+              "new": "+3"
+            },
+            {
+              "field": "upgrade_description",
+              "old": "Whenever you gain a [gold]Ki Melody[/gold], [gold]Upgrade[/gold] 2 random car...",
+              "new": "Whenever you gain a “Ki” [gold]Melody[/gold], gain 11 [gold]Aim[/gold]."
+            },
+            {
+              "field": "vars.Cards",
+              "old": "1",
+              "new": "none"
+            },
+            {
+              "field": "vars.Tune",
+              "old": "none",
+              "new": "8"
+            },
+            {
+              "field": "vars.TunePower",
+              "old": "none",
+              "new": "8"
+            }
+          ]
+        },
+        {
+          "id": "TWIN_SHOT",
+          "name": "Twin Shot",
+          "changes": [
+            {
+              "field": "damage",
+              "old": "7",
+              "new": "8"
+            },
+            {
+              "field": "description",
+              "old": "[gold]Shoot[/gold] an [gold]Arrow[/gold] to deal 7 damage twice.",
+              "new": "[gold]Shoot[/gold] an [gold]Arrow[/gold] to deal 8 damage twice."
+            },
+            {
+              "field": "upgrade_description",
+              "old": "[gold]Shoot[/gold] an [gold]Arrow[/gold] to deal 10 damage twice.",
+              "new": "[gold]Shoot[/gold] an [gold]Arrow[/gold] to deal 11 damage twice."
+            },
+            {
+              "field": "vars.Damage",
+              "old": "7",
+              "new": "8"
+            }
+          ]
+        },
+        {
+          "id": "VIOLENT_CHORD",
+          "name": "Violent Chord",
+          "changes": [
+            {
+              "field": "cost",
+              "old": "1",
+              "new": "0"
+            },
+            {
+              "field": "description",
+              "old": "Whenever you gain a [gold]Wah Melody[/gold], deal 7 damage to ALL enemies.",
+              "new": "Whenever you gain a “Wah” [gold]Melody[/gold], deal 7 damage to a random enemy."
+            },
+            {
+              "field": "description_raw",
+              "old": "Whenever you gain a [gold]Wah Melody[/gold], deal {ViolentChordPower:diff()} ...",
+              "new": "Whenever you gain a “Wah” [gold]Melody[/gold], deal {ViolentChordPower:diff()..."
+            },
+            {
+              "field": "upgrade_description",
+              "old": "Whenever you gain a [gold]Wah Melody[/gold], deal 9 damage to ALL enemies.",
+              "new": "Whenever you gain a “Wah” [gold]Melody[/gold], deal 9 damage to a random enemy."
+            }
+          ]
+        },
+        {
+          "id": "WAH_BLAST",
+          "name": "Wah Blast",
+          "changes": [
+            {
+              "field": "description",
+              "old": "Deal 14 damage to ALL enemies.\nIf you have a [gold]Cho Melody[/gold] or [gold...",
+              "new": "Deal 14 damage to ALL enemies.\nIf you have a “Cho” or “Ki” [gold]Melody[/gold..."
+            },
+            {
+              "field": "description_raw",
+              "old": "Deal {Damage:diff()} damage to ALL enemies.\nIf you have a [gold]Cho Melody[/g...",
+              "new": "Deal {Damage:diff()} damage to ALL enemies.\nIf you have a “Cho” or “Ki” [gold..."
+            },
+            {
+              "field": "upgrade_description",
+              "old": "Deal 18 damage to ALL enemies.\nIf you have a [gold]Cho Melody[/gold] or [gold...",
+              "new": "Deal 18 damage to ALL enemies.\nIf you have a “Cho” or “Ki” [gold]Melody[/gold..."
+            }
+          ]
+        },
+        {
+          "id": "WAH_SYMPHONY",
+          "name": "Wah Symphony",
+          "changes": [
+            {
+              "field": "description",
+              "old": "Deal 6 damage to ALL enemies.\nDeals 4 additional damage for ALL your cards co...",
+              "new": "Deal 6 damage to ALL enemies.\nDeals 4 additional damage for ALL your “Cho” or..."
+            },
+            {
+              "field": "description_raw",
+              "old": "Deal {CalculatedDamage:diff()} damage to ALL enemies.\nDeals {ExtraDamage:diff...",
+              "new": "Deal {CalculatedDamage:diff()} damage to ALL enemies.\nDeals {ExtraDamage:diff..."
+            },
+            {
+              "field": "upgrade_description",
+              "old": "Deal 6 damage to ALL enemies.\nDeals 6 additional damage for ALL your cards co...",
+              "new": "Deal 6 damage to ALL enemies.\nDeals 6 additional damage for ALL your “Cho” or..."
+            }
+          ]
+        },
+        {
+          "id": "YAH",
+          "name": "Yah!",
+          "changes": [
+            {
+              "field": "description",
+              "old": "The first time you [gold]Dislodge[/gold] an [gold]Arrow[/gold] each turn, gai...",
+              "new": "Whenever you [gold]Dislodge[/gold] an [gold]Arrow[/gold], gain [energy:1]."
+            },
+            {
+              "field": "description_raw",
+              "old": "The first time you [gold]Dislodge[/gold] an [gold]Arrow[/gold] each turn, gai...",
+              "new": "Whenever you [gold]Dislodge[/gold] an [gold]Arrow[/gold], gain {Energy:energy..."
+            },
+            {
+              "field": "upgrade.cost",
+              "old": "none",
+              "new": "0"
+            },
+            {
+              "field": "upgrade.energy",
+              "old": "+1",
+              "new": "none"
+            },
+            {
+              "field": "upgrade_description",
+              "old": "The first time you [gold]Dislodge[/gold] an [gold]Arrow[/gold] each turn, gai...",
+              "new": "none"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "powers",
+      "name": "Powers",
+      "old_count": 303,
+      "new_count": 303,
+      "changed": [
+        {
+          "id": "COMPOST",
+          "name": "Compost",
+          "changes": [
+            {
+              "field": "description",
+              "old": "Whenever an enemy dies, ALL players gain [energy:1].",
+              "new": "Whenever ANYONE dies, ALL players gain [energy:1]."
+            },
+            {
+              "field": "description_raw",
+              "old": "Whenever an enemy dies, ALL players gain {Amount:energyIcons()}.",
+              "new": "Whenever ANYONE dies, ALL players gain {Amount:energyIcons()}."
+            }
+          ]
+        },
+        {
+          "id": "DISLIKE_YOU",
+          "name": "Dislike You",
+          "changes": [
+            {
+              "field": "description",
+              "old": "This enemy takes [blue]50%[/blue] additional damage from [gold]Shots[/gold] t...",
+              "new": "This enemy takes [blue]50%[/blue] additional damage from the next [gold]Shot[..."
+            }
+          ]
+        },
+        {
+          "id": "KI_VERSE",
+          "name": "Ki Verse",
+          "changes": [
+            {
+              "field": "description",
+              "old": "The next [blue]2[/blue] “Wah” or “Cho” cards you play this turn are played an...",
+              "new": "The next [blue]2[/blue] “Wah” or “Cho” cards you play are played an additiona..."
+            },
+            {
+              "field": "description_raw",
+              "old": "The next{Amount:plural:| [blue]{}[/blue]} “Wah” or “Cho” {Amount:plural:card|...",
+              "new": "The next{Amount:plural:| [blue]{}[/blue]} “Wah” or “Cho” {Amount:plural:card|..."
+            }
+          ]
+        },
+        {
+          "id": "LULLABY",
+          "name": "Lullaby",
+          "changes": [
+            {
+              "field": "description",
+              "old": "When you gain every [gold]Melody[/gold], gain [blue]20[/blue] [gold]Block[/go...",
+              "new": "When you gain every [gold]Melody[/gold], gain [blue]16[/blue] [gold]Block[/go..."
+            }
+          ]
+        },
+        {
+          "id": "SHOW_OFF",
+          "name": "Show Off",
+          "changes": [
+            {
+              "field": "description",
+              "old": "If a non-minion enemy dies this turn, permanently increase the [gold]Aim[/gol...",
+              "new": "If your next [gold]Shot[/gold] kills an enemy, permanently increase the [gold..."
+            },
+            {
+              "field": "description_raw",
+              "old": "If a non-minion enemy dies this turn, permanently increase the [gold]Aim[/gol...",
+              "new": "If your next [gold]Shot[/gold] kills an enemy, permanently increase the [gold..."
+            }
+          ]
+        },
+        {
+          "id": "SONG_PATH",
+          "name": "Song Path",
+          "changes": [
+            {
+              "field": "description",
+              "old": "Whenever you gain a [gold]Cho Melody[/gold], gain [blue]4[/blue] [gold]Block[...",
+              "new": "Whenever you gain a “Cho” [gold]Melody[/gold], gain [blue]4[/blue] [gold]Bloc..."
+            }
+          ]
+        },
+        {
+          "id": "SUCK",
+          "name": "Suck",
+          "changes": [
+            {
+              "field": "description",
+              "old": "Whenever [gold]this creature[/gold] deals unblocked attack damage, it gains [...",
+              "new": "Whenever [gold]this creature[/gold] deals unblocked attack damage to a player..."
+            },
+            {
+              "field": "description_raw",
+              "old": "Whenever [gold]{OwnerName}[/gold] deals unblocked attack damage, it gains [bl...",
+              "new": "Whenever [gold]{OwnerName}[/gold] deals unblocked attack damage to a player, ..."
+            }
+          ]
+        },
+        {
+          "id": "TUNE",
+          "name": "Tune",
+          "changes": [
+            {
+              "field": "description",
+              "old": "Whenever you gain a [gold]Ki Melody[/gold], [gold]Upgrade[/gold] a random car...",
+              "new": "Whenever you gain a “Ki” [gold]Melody[/gold], gain [blue]8[/blue] [gold]Aim[/..."
+            }
+          ]
+        },
+        {
+          "id": "VIOLENT_CHORD",
+          "name": "Violent Chord",
+          "changes": [
+            {
+              "field": "description",
+              "old": "Whenever you gain a [gold]Wah Melody[/gold], deal [blue]7[/blue] damage to AL...",
+              "new": "Whenever you gain a “Wah” [gold]Melody[/gold], deal [blue]7[/blue] damage to ..."
+            }
+          ]
+        },
+        {
+          "id": "YAH",
+          "name": "Yah!",
+          "changes": [
+            {
+              "field": "description",
+              "old": "The first time you [gold]Dislodge[/gold] an [gold]Arrow[/gold] each turn, gai...",
+              "new": "Whenever you [gold]Dislodge[/gold] an [gold]Arrow[/gold], gain [energy:1]."
+            },
+            {
+              "field": "description_raw",
+              "old": "The first time you [gold]Dislodge[/gold] an [gold]Arrow[/gold] each turn, gai...",
+              "new": "Whenever you [gold]Dislodge[/gold] an [gold]Arrow[/gold], gain {Amount:energy..."
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "glossary",
+      "name": "Glossary",
+      "old_count": 34,
+      "new_count": 35,
+      "added": [
+        {
+          "id": "MELODY",
+          "name": "Melody"
+        }
+      ],
+      "changed": [
+        {
+          "id": "CHO_MELODY",
+          "name": "Cho Melody",
+          "changes": [
+            {
+              "field": "description",
+              "old": "Activates if you played a “Cho” card this turn.",
+              "new": "Activates if you play a “Cho” card this turn."
+            }
+          ]
+        },
+        {
+          "id": "KI_MELODY",
+          "name": "Ki Melody",
+          "changes": [
+            {
+              "field": "description",
+              "old": "Activates if you played a “Ki” card this turn.",
+              "new": "Activates if you play a “Ki” card this turn."
+            }
+          ]
+        },
+        {
+          "id": "WAH_MELODY",
+          "name": "Wah Melody",
+          "changes": [
+            {
+              "field": "description",
+              "old": "Activates if you played a “Wah” card this turn.",
+              "new": "Activates if you play a “Wah” card this turn."
+            }
+          ]
+        }
+      ]
+    }
+  ],
+  "steam_url": "https://store.steampowered.com/news/app/2868840/view/1851729137116760",
+  "notes": "[img]{STEAM_CLAN_IMAGE}/44971832/64c59d89976094c5e531e45c8fe80e9bd961276b.png[/img]\n\nWe've got a gift for our beta Slayers today--a new patch! Barring any necessary hotfixes, this will be the last patch our team puts out before our holiday break.\n\nThis patch includes various balance changes, reworks, new assets, UI/UX updates, big bug fixes, and the long-awaited boss theme for Aeonglass! We've also included some modding-related updates. For those of you waiting for your mods to be approved on Steam Workshop, we appreciate your patience! We have implemented a new system to help mitigate mod security issues going forward which comes with some new modding rules. You can check out the full breakdown on our [url=https://megacrit.com/sts2-mod-rules]site[/url].\n\n[h2]CONTENT & BALANCE:[/h2]\n\n[b]Enemies:[/b]\n[list]\n[*]Nerfed [b]Fossil Stalker[/b] enemy: now only gains Strength when it damages a player, not [b]Osty[/b] or [b]Wuppy[/b]\n[/list]\n[b]Necrobinder:[/b]\n[list]\n[*]Reworked [b]Fear[/b] card: now a Skill instead of an Attack. Common - Skill - Cost 1 - \"Ethereal. Apply 2(3) Vulnerable.\"\n[*]Changed [b]Death March[/b] card:\n[list]\n[*]Cost decreased from 1 → 0\n[*]Damage decreased from 8(9) → 4(6)\n[/list]\n[*]Buffed [b]Sculpting Strike[/b] card: upgrade now adds Ethereal to 2 cards in your Hand instead of 1\n[*]Buffed [b]Blight Strike[/b] card: damage increased from 8(10) → 9(11)\n[*]Changed [b]Sow[/b] card:\n[list]\n[*]Cost increased from 1 → 2\n[*]Damage increased from 8(11) → 12(16)\n[/list][/list]\n[b]Fool:[/b]\n[list]\n[*]Buffed [b]Show Off[/b] card: Rare - Skill - Cost 0 - \"Gain 5 Aim. If your next Shot kills an enemy, permanently increase this card's Aim by 3(4). Exhaust.\"\n[list]\n[*]The [b]Show Off[/b] power stays on you until your next Shot is fired\n[/list]\n[*]Buffed [b]Locked In[/b] card:\n[list]\n[*]Cost decreased from 1 → 0\n[*]Now has Exhaust\n[*]Upgrade changed from cost decreased to 0 → loses Exhaust\n[/list]\n[*]Reworked [b]Steady Cadence[/b] card: Uncommon - Skill - Cost 0 - \"Draw a card for each Melody you have. Lose all Melodies. Exhaust. (Lose Exhaust.)\"\n[*]Buffed [b]Harmonic Shield[/b] card: Uncommon - Skill - Cost 1 - \"Gain 5(7) Block. Gain Block an additional time for each Melody you have.\"\n[list]\n[*]Block increased from 4(6) → 5(7)\n[*]Each Block gain now counts as a separate instance, so it works with Stretch\n[/list]\n[*]Reworked [b]Tune[/b] card: Uncommon - Power - Cost 2 - \"Whenever you gain a Ki Melody, gain 8(11) Aim.\"\n[*]Reworked [b]Violent Chord[/b] card:\n[list]\n[*]Cost decreased from 1 → 0\n[*]Now hits a random enemy instead of ALL enemies\n[/list]\n[*]Buffed [b]Cho Chorus[/b] card:\n[list]\n[*]Cost decreased from 3 → 2\n[*]Block decreased from 14(18) → 10(14)\n[/list]\n[*]Buffed [b]Yah[/b] card:\n[list]\n[*]No longer only triggers the first time each turn\n[*]Upgrade changed from 1 additional Energy → cost decreased to 0\n[/list]\n[*]Buffed [b]Optimism[/b] card:\n[list]\n[*]No longer has Exhaust\n[*]Upgrade now increases card draw from 1(1) → 1(2)\n[/list]\n[*]Buffed [b]Dislike You[/b] card: \"The enemy takes 50%(75%) additional damage from Shots this turn.\" → \"The enemy takes 50%(75%) additional damage from the next Shot.\"\n[list]\n[*]In multiplayer, any player's Shot triggers this\n[/list]\n[*]Buffed [b]Ki Verse[/b] card: no longer limited to \"this turn\"; its effect now persists across turns\n[*]Buffed [b]Compost[/b] card: \"Whenever an enemy dies\" → \"Whenever ANYONE dies\"\n[*]Buffed [b]Simpleton[/b] card: cost decreased from 2 → 1\n[*]Buffed [b]Anguish[/b] card: upgraded damage and additional damage increased from 6(7) → 6(8)\n[*]Buffed [b]Growth[/b] card: Block increased from 8(11) → 9(12)\n[*]Buffed [b]Lullaby[/b] card: Block increased from 12(16) → 16(20)\n[*]Buffed [b]Arrow Stab[/b] card: damage increased from 13(15) → 14(17)\n[*]Buffed [b]Epic Retrieval[/b] card: damage increased from 15(20) → 16(21)\n[*]Buffed [b]Timber[/b] card: damage increased from 20(25) → 22(27)\n[*]Buffed [b]Coda[/b] card: damage increased from 40(55) → 45(60)\n[*]Buffed [b]Twin Shot[/b] card: damage increased from 7(10) → 8(11)\n[*]Buffed [b]Blossom Shot[/b] card: damage increased from 11(14) → 14(18)\n[*]Buffed [b]Trick Shot[/b] card: damage increased from 12(14) → 13(15)\n[*]Buffed [b]Nail[/b] card: damage increased from 20(25) → 25(30)\n[*]Nerfed [b]Hobbling Shot[/b] card: damage decreased from 13(14) → 12(14)\n[/list]\n\n[h2]USER INTERFACE & EXPERIENCE:[/h2]\n[list]\n[*]Blitz runs no longer award badges\n[*]Dread runs in Run History now show the win streak on the chain icon\n[*]Added a controller hotkey for the Dread rotation tickbox\n[*]When a hover tip would show 2 or more Melody tips, it now shows a single Melody tip with all three icons\n[*][b]Necrobinder[/b] now has a unique speech bubble color\n[*]The Timeline is even faster in fast mode\n[/list]\n[h2]ART:[/h2]\n[list]\n[*]Added Epoch art for:\n[list]\n[*]Lonely Fools\n[*]Consequences\n[*]Excited. Ignited.\n[/list]\n[*]Added icon for [b]Show Off[/b] power\n[*]Updated art for [b]Song Bow[/b] and [b]Storyteller[/b] relics\n[*]Added animation and VFX for [b]Wuppy[/b] being restored at a rest site\n[*][b]Wuppy[/b] now occasionally twitches while dead\n[*]Updated the resolution of The Fool in the Merchant scene\n[/list]\n[h2]AUDIO:[/h2]\n[list]\n[*]Added background music for [b]Aeonglass[/b] boss\n[*]Characters other than The Fool no longer say \"Wah\", \"Cho\", and \"Ki\" when playing those cards; they use the buff sound effect instead (placeholder)\n[/list]\n[h2]WRITING:[/h2]\n[list]\n[*]Updated translations for various languages\n[/list]\n[h2]BUG FIXES:[/h2]\n\n[b]General:[/b]\n[list]\n[*]Dread now unlocks after beating Ascension 10 with every character, instead of Ascension 9\n[*]Stats now count only standard singleplayer runs for Fastest Win and Best Streak, and character stats also for wins, losses and current streak. Totals from before this patch are kept\n[*]In Blitz, [b]The Hunt[/b] now gives Uncommon card rewards from Elites\n[*]Tainted stacks now reset when you take an extra turn\n[*]Fixed card previews staying off-center for the rest of the run if combat ended during a Forge animation\n[*]Fixed a card added to a pile right before combat ends flying to the top left corner of the screen (also fixes [b]Sovereign Blades[/b] forged outside your Hand)\n[*]Fixed a path from the start of the map sometimes running underneath the room next to it, making two separate starting rooms look connected\n[*]The Merchant no longer greets you after you close the shop, or twice when you reopen it quickly\n[*]Fixed modded games on Linux and Steam Deck crashing on errors the game would otherwise recover from\n[*]The game no longer fails to start when an installed mod's manifest has an empty dependency entry\n[*]The Bestiary now lists monsters in alphabetical order in Chinese, Japanese, Polish and Turkish\n[*]Fixed Ancient and Dread name banners using the wrong dotted and dotless i in Turkish\n[*]The Timeline no longer stops short of its end after being dragged past it at a 24 or 30 FPS cap\n[*]Map icon hover and [b]Void Form[/b] glow animations no longer change speed with the frame rate\n[/list]\n[b]Enemies:[/b]\n[list]\n[*]Killing an enemy with Thorns no longer leaves it at 0 HP, lets [b]Gremlin Merc[/b] steal Gold, or lets [b]Waterfall Giant[/b] keep its powers\n[*][b]Fabricator[/b] no longer summons a bot if it dies to reflected damage while attacking\n[*][b]Soul Fysh[/b]'s Beckon from Dominion no longer counts toward [b]Supermassive[/b]\n[*]Poison's damage preview is now correct on enemies with Hardened Shell that already took damage this turn\n[*][b]Exoskeletons[/b] show their Poison preview again\n[*][b]Lagavulin Matriarch[/b]'s music now ends when it dies\n[*]Fixed [b]Rocket[/b]'s arrows going off screen in the [b]Kaiser Crab[/b] fight\n[/list]\n[b]Defect:[/b]\n[list]\n[*][b]Claw[/b] card no longer shows 0 damage after it kills an enemy and [b]Feral[/b] returns it to your Hand\n[/list]\n[b]Fool:[/b]\n[list]\n[*][b]Timber[/b] card's ALL-enemy damage in its description no longer changes with the targeted enemy\n[*][b]Wah Hammer[/b] card now glows gold when an enemy is Impaled\n[*][b]Repeat Shot[/b] card now uses The Fool's arrow shoot animation\n[*]The Fool's card icons in the Run History deck list now use The Fool's color instead of red\n[*]Fixed upgraded [b]Self Deprecate[/b] card showing the Joy count twice in Russian\n[/list]\n[b]Multiplayer:[/b]\n[list]\n[*]Fixed a relic bought at the shop sometimes having no effect when the party moved on while you were making a choice for it. Buying something now takes back your map vote\n[*]Closing the shop and pressing proceed no longer lets you vote on the map before your purchase finishes\n[*]Fixed a desync after a shop when someone bought something as the party was leaving\n[*]Fixed a desync after Welcome to Wongo's when a player earned the Customer Appreciation Badge\n[*]Fixed a desync when a player made several choices in a row in an event, such as Neow's modifier choices in a custom run\n[*]Fixed a desync when [b]Burn[/b] or another end of turn card triggered [b]Centennial Puzzle[/b] with a nearly full Hand\n[*]Fixed a state divergence when a teammate voted on the map while you were still finishing a fight\n[*]Fixed a state divergence that could happen if an end of turn effect triggered a player choice\n[*]Fixed a state divergence that could happen if [b]Simpleton[/b] triggered a player choice\n[/list]\n[b]Controller:[/b]\n[list]\n[*]Fixed controller navigation between cards in the unlocked cards screen\n[*]Picking up the controller after viewing a card and sorting the deck no longer leaves nothing selected or selects a random card\n[/list]\n[h2]PERFORMANCE:[/h2]\n[list]\n[*]Optimized keyboard, mouse, and controller input\n[*]Optimized card text updates\n[*]Optimized enemy and Orb trail VFX\n[*]Effects for Form cards, [b]Grand Finale[/b], [b]Rolling Boulder[/b], The Fool's arrows and Melodies, and a few enemies now load before the fight instead of the first time they play\n[/list]\n[h2]MODDING:[/h2]\n[list]\n[*]Mods now have read-only access to progress, run history, game version, loaded mods, and the game log\n[*]Mods can now read and list the game's own files\n[*]Added ModStorage for mod settings, saves, and shipped files\n[*]Added ModHelper.OpenLink for opening https links\n[*]Mods can now list extra DLLs and PCKs in their manifest\n[*]Mod ids that look like paths are now refused\n[/list]"
+}
