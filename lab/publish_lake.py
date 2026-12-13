@@ -19,6 +19,7 @@ SERVE_FILES = (
     "entity_store.json",
     "entity_cube.json.gz",
     "encounter_store.json",
+    "upgrade_store.json",
     "charts_blob.json.gz",
     "frame.parquet",
     "generation.json",

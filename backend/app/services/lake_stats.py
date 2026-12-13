@@ -1496,20 +1496,24 @@ def upgrade_pair_counts(con=None) -> dict[tuple[str, str], int]:
 
 
 def fold_upgrade_pairs(
-    tiers: dict[tuple[int, int, int], dict[tuple[str, str], int]],
+    tiers: dict[tuple[int, int, int, str], dict[tuple[str, str], int]],
     a10_only: bool = False,
     min_band: int = 0,
     players: int | None = None,
+    character: str | None = None,
 ) -> dict[tuple[str, str], int]:
     """Fold of tiered upgrade pair counts: every cell with the defaults, a
-    skill-ladder bracket's subset, or one party size's runs."""
+    skill-ladder bracket's subset, one party size's runs, or one seat
+    character's Smith choices."""
     out: dict[tuple[str, str], int] = {}
-    for (a10, band, pc), d in tiers.items():
+    for (a10, band, pc, ch), d in tiers.items():
         if a10_only and a10 != 1:
             continue
         if band < min_band:
             continue
         if players is not None and pc != players:
+            continue
+        if character is not None and ch != character:
             continue
         for k, n in d.items():
             out[k] = out.get(k, 0) + n
@@ -1518,12 +1522,65 @@ def fold_upgrade_pairs(
 
 def upgrade_pair_counts_by_tier(
     con=None,
-) -> dict[tuple[int, int, int], dict[tuple[str, str], int]]:
-    """(a10, band, players) -> {(upgraded, eligible-but-skipped) -> count}
-    over rest-site Smith decisions, replaying _walk_rest_upgrade_choices
+) -> dict[tuple[int, int, int, str], dict[tuple[str, str], int]]:
+    """(a10, band, players, seat character) -> {(upgraded, eligible-but-skipped)
+    -> count}; see smith_extract."""
+    return smith_extract(con)[0]
+
+
+def _smith_winners_table(con, upg_filter: str) -> None:
+    con.execute(
+        f"""
+        CREATE OR REPLACE TABLE upg_winners AS
+        WITH pmap AS (
+          SELECT run_hash, player_id, player_idx
+          FROM read_parquet('{LAKE_DIR}/players.parquet')
+          WHERE player_id IS NOT NULL
+        ),
+        nplayers AS (
+          -- players.parquet holds the document's own seat, and upgrades
+          -- only that seat's smiths, so a lone row is the seat whatever
+          -- player id the floor stats carry.
+          SELECT run_hash, count(*) AS np, min(player_idx) AS only_idx
+          FROM read_parquet('{LAKE_DIR}/players.parquet') GROUP BY 1
+        ),
+        smith AS (
+          SELECT u.run_hash,
+            CASE WHEN n.np = 1 THEN n.only_idx ELSE pm.player_idx END AS pidx,
+            u.floor AS gfloor, u.card, e.win, upper(e.character) AS host
+          FROM read_parquet('{LAKE_DIR}/upgrades.parquet') u
+          JOIN eligible e ON u.run_hash = e.run_hash
+          JOIN nplayers n ON u.run_hash = n.run_hash
+          LEFT JOIN pmap pm ON u.run_hash = pm.run_hash
+            AND u.player_id = pm.player_id
+          WHERE n.np = 1 OR pm.player_idx IS NOT NULL
+        )
+        SELECT s.run_hash, s.pidx, s.gfloor, s.card, s.win,
+          coalesce(nullif(upper(p.character), ''), s.host, '') AS ch
+        FROM smith s
+        LEFT JOIN read_parquet('{LAKE_DIR}/players.parquet') p
+          ON p.run_hash = s.run_hash AND p.player_idx = s.pidx
+        WHERE s.pidx IS NOT NULL AND s.card {upg_filter}
+        """
+    )
+
+
+def smith_extract(
+    con=None,
+) -> tuple[
+    dict[tuple[int, int, int, str], dict[tuple[str, str], int]],
+    dict[str, dict[str, list[int]]],
+]:
+    """Rest-site Smith decisions, in two shapes.
+
+    Pairs: (a10, band, players, seat character) -> {(upgraded,
+    eligible-but-skipped) -> count}, replaying _walk_rest_upgrade_choices
     set-by-set: the eligible pool is the player's upgradeable final-deck
     cards present by that floor, minus cards already smithed at an earlier
-    decision this run."""
+    decision this run.
+
+    Counts: "mode|players|a10|band|CHARACTER" -> {card: [smiths, wins]},
+    one per card upgraded at a Smith, the seat's own character."""
     from . import run_entity_stats as res
 
     upgradeable = res._upgradeable_card_ids()
@@ -1535,36 +1592,7 @@ def upgrade_pair_counts_by_tier(
         _ensure_run_tiers(con)
         _ids_temp_table(con, "upg_ids", upgradeable)
         upg_filter = "IN (SELECT cid FROM upg_ids)" if upgradeable else "IS NOT NULL"
-        con.execute(
-            f"""
-            CREATE OR REPLACE TABLE upg_winners AS
-            WITH pmap AS (
-              SELECT run_hash, player_id, player_idx
-              FROM read_parquet('{LAKE_DIR}/players.parquet')
-              WHERE player_id IS NOT NULL
-            ),
-            nplayers AS (
-              -- players.parquet holds the document's own seat, and upgrades
-              -- only that seat's smiths, so a lone row is the seat whatever
-              -- player id the floor stats carry.
-              SELECT run_hash, count(*) AS np, min(player_idx) AS only_idx
-              FROM read_parquet('{LAKE_DIR}/players.parquet') GROUP BY 1
-            ),
-            smith AS (
-              SELECT u.run_hash,
-                CASE WHEN n.np = 1 THEN n.only_idx ELSE pm.player_idx END AS pidx,
-                u.floor AS gfloor, u.card
-              FROM read_parquet('{LAKE_DIR}/upgrades.parquet') u
-              JOIN eligible e ON u.run_hash = e.run_hash
-              JOIN nplayers n ON u.run_hash = n.run_hash
-              LEFT JOIN pmap pm ON u.run_hash = pm.run_hash
-                AND u.player_id = pm.player_id
-              WHERE n.np = 1 OR pm.player_idx IS NOT NULL
-            )
-            SELECT run_hash, pidx, gfloor, card FROM smith
-            WHERE pidx IS NOT NULL AND card {upg_filter}
-            """
-        )
+        _smith_winners_table(con, upg_filter)
         rows = con.execute(
             f"""
             WITH winners AS (SELECT * FROM upg_winners),
@@ -1597,19 +1625,36 @@ def upgrade_pair_counts_by_tier(
               WHERE dm.fa <= ev.gfloor
                 AND (dm.fu IS NULL OR dm.fu > ev.gfloor)
             )
-            SELECT t.a10, t.band, t.pc, w.card, l.card, count(*)
+            SELECT t.a10, t.band, t.pc, w.ch, w.card, l.card, count(*)
             FROM winners w
             JOIN losers l ON w.run_hash = l.run_hash AND w.pidx = l.pidx
               AND w.gfloor = l.gfloor
             JOIN run_tiers t ON t.run_hash = w.run_hash
             WHERE w.card <> l.card
-            GROUP BY 1, 2, 3, 4, 5
+            GROUP BY 1, 2, 3, 4, 5, 6
             """
         ).fetchall()
-        tiers: dict[tuple[int, int, int], dict[tuple[str, str], int]] = {}
-        for a10, band, pc, w, lo, n in rows:
-            tiers.setdefault((int(a10), int(band), int(pc)), {})[(w, lo)] = n
-        return tiers
+        tiers: dict[tuple[int, int, int, str], dict[tuple[str, str], int]] = {}
+        for a10, band, pc, ch, w, lo, n in rows:
+            key = (int(a10), int(band), int(pc), ch or "")
+            tiers.setdefault(key, {})[(w, lo)] = n
+        count_rows = con.execute(
+            """
+            SELECT split_part(c.cell, '|', 1), t.pc, t.a10, t.band, w.ch, w.card,
+              count(*), count(*) FILTER (w.win)
+            FROM (
+              SELECT DISTINCT run_hash, pidx, gfloor, card, win, ch FROM upg_winners
+            ) w
+            JOIN run_tiers t ON t.run_hash = w.run_hash
+            JOIN cells c ON c.run_hash = w.run_hash
+            GROUP BY 1, 2, 3, 4, 5, 6
+            """
+        ).fetchall()
+        counts: dict[str, dict[str, list[int]]] = {}
+        for mode, pc, a10, band, ch, card, n, wins in count_rows:
+            cell = f"{mode}|{int(pc)}|{int(a10)}|{int(band)}|{ch or ''}"
+            counts.setdefault(cell, {})[card] = [int(n), int(wins)]
+        return tiers, counts
     finally:
         try:
             con.execute("DROP TABLE IF EXISTS upg_winners")
@@ -2045,8 +2090,9 @@ def build_entity_store() -> dict | None:
         except Exception:
             pass
         ccon.close()
+    smith_cells: dict | None = None
     try:
-        upg_tiers = upgrade_pair_counts_by_tier()
+        upg_tiers, smith_counts = smith_extract()
         upgrade_elo, upg_p = res._compute_codex_elo(
             fold_upgrade_pairs(upg_tiers), warm=prior_strengths.get("upgrade")
         )
@@ -2069,6 +2115,35 @@ def build_entity_store() -> dict | None:
                 )
                 if bs:
                     bracket_elo[f"upg:pl:{pc}:{name}"] = bs
+        for name, min_band in _ELO_SKILL_FITS:
+            bs, _ps = res._compute_codex_elo(
+                fold_upgrade_pairs(upg_tiers, a10_only=True, min_band=min_band),
+                warm=upg_p,
+            )
+            if bs:
+                bracket_elo[f"upg:{name}"] = bs
+        official_chars = res._official_character_ids()
+        upg_chars = {k[3] for k in upg_tiers if k[3]}
+        upg_chars = upg_chars & official_chars if official_chars else upg_chars
+        for base, pc in (
+            ("upg:", None),
+            *((f"upg:pl:{n}:", n) for n in _ELO_PLAYER_COUNTS),
+        ):
+            for ch in sorted(upg_chars):
+                for suffix, kw in (("", {}), (":a10", {"a10_only": True})):
+                    pairs = fold_upgrade_pairs(
+                        upg_tiers, players=pc, character=ch, **kw
+                    )
+                    if not pairs:
+                        continue
+                    bch, _pc = res._compute_codex_elo(pairs, warm=upg_p)
+                    if bch:
+                        bracket_elo[f"{base}char:{ch}{suffix}"] = bch
+        smith_cells = {
+            cell: cards
+            for cell, cards in smith_counts.items()
+            if not official_chars or cell.rsplit("|", 1)[1] in official_chars
+        }
     except Exception:
         for key, val in prior["bracket"].items():
             if key.startswith("upg:"):
@@ -2084,6 +2159,11 @@ def build_entity_store() -> dict | None:
             len(prior["upg"]),
             exc_info=True,
         )
+    if smith_cells is not None:
+        try:
+            _write_upgrade_store(smith_cells, data_through)
+        except Exception:
+            logger.warning("upgrade store write failed", exc_info=True)
 
     baselines = {}
     for etype, entries_ in entities.items():
@@ -2712,6 +2792,100 @@ def campfire_bracket_fold(bracket: str) -> dict | None:
     """{choice: [chosen, wins, low_hp, n_exp, wins_exp, exp_sum]} for one
     bracket, with the bracket totals."""
     return _section_fold("rest", bracket, 6, nested=False)
+
+
+_UPGRADE_STORE_NAME = "upgrade_store.json"
+
+
+def _write_upgrade_store(cells: dict, data_through) -> None:
+    import json as _json
+
+    tmp = LAKE_DIR / (_UPGRADE_STORE_NAME + ".tmp")
+    tmp.write_text(
+        _json.dumps(
+            {"cells": cells, "data_through": data_through}, separators=(",", ":")
+        )
+    )
+    tmp.replace(LAKE_DIR / _UPGRADE_STORE_NAME)
+    logger.info(
+        "lake upgrade store: %d cells (%d bytes)",
+        len(cells),
+        (LAKE_DIR / _UPGRADE_STORE_NAME).stat().st_size,
+    )
+
+
+_upgrade_store_cache: tuple[float, dict] | None = None
+_upgrade_store_lock = threading.Lock()
+
+
+def upgrade_store_disk_mtime() -> float | None:
+    try:
+        return (LAKE_DIR / _UPGRADE_STORE_NAME).stat().st_mtime
+    except OSError:
+        return None
+
+
+def upgrade_store_with_mtime() -> tuple[float, dict] | None:
+    """Mtime-cached load of the Smith counts the entity store stage writes,
+    or None, reloaded by one thread per worker like the encounter store."""
+    global _upgrade_store_cache
+    try:
+        path = LAKE_DIR / _UPGRADE_STORE_NAME
+        if not path.exists():
+            return None
+        mtime = path.stat().st_mtime
+        hit = _upgrade_store_cache
+        if hit and hit[0] == mtime:
+            return hit
+        if _reload_backing_off(
+            "upgrade store", mtime
+        ) or not _upgrade_store_lock.acquire(blocking=not hit):
+            return hit
+        try:
+            if _upgrade_store_cache and _upgrade_store_cache[0] == mtime:
+                return _upgrade_store_cache
+            import json
+
+            try:
+                store = json.loads(path.read_text())
+            except Exception:
+                _reload_failure("upgrade store", mtime)
+                return hit
+            _upgrade_store_cache = (mtime, store)
+            return _upgrade_store_cache
+        finally:
+            _upgrade_store_lock.release()
+    except Exception:
+        logger.warning("upgrade store load failed", exc_info=True)
+        return None
+
+
+def fold_smith_counts(
+    cells: dict[str, dict[str, list[int]]],
+    mode: str | None = None,
+    players: str | None = None,
+    skill: int | None = None,
+    character: str | None = None,
+) -> dict[str, list[int]]:
+    """{card: [smiths, wins]} over the cells inside one bracket: a game
+    mode, a party size ("1".."4", 4 meaning four or more), a skill tier
+    (0 = A10, 1-3 = the win-rate bands at A10) and a seat character."""
+    out: dict[str, list[int]] = {}
+    for cell, cards in cells.items():
+        cmode, pc, a10, band, ch = cell.split("|")
+        if mode is not None and cmode != mode:
+            continue
+        if players is not None and pc != players:
+            continue
+        if skill is not None and (a10 != "1" or int(band) < skill):
+            continue
+        if character is not None and ch != character:
+            continue
+        for card, (n, w) in cards.items():
+            acc = out.setdefault(card, [0, 0])
+            acc[0] += n
+            acc[1] += w
+    return out
 
 
 _ENCOUNTER_STORE_NAME = "encounter_store.json"

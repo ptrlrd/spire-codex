@@ -912,6 +912,13 @@ export default async function DevelopersPage({ params }: Props) {
                 },
                 {
                   method: "GET",
+                  path: "/api/runs/metrics/upgrades",
+                  desc: t(
+                    "Which card to upgrade at a Smith, ranked from real Smith choices: elo (Upgrade Elo), picks, wins, win_rate and win_rate_ci per card, best first. Takes ?character= and the player, skill and mode bracket keys",
+                  ),
+                },
+                {
+                  method: "GET",
                   path: "/api/runs/versions",
                   desc: t("Distinct game build IDs that have submitted runs"),
                 },

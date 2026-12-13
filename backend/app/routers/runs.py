@@ -1699,6 +1699,42 @@ def get_campfire_metrics(
         raise HTTPException(status_code=400, detail=f"unknown bracket: {e}")
 
 
+@router.get("/metrics/upgrades", tags=["Runs"])
+@limiter.limit(
+    rate_limit_config.endpoint_limit("runs.get_upgrade_metrics", "60/minute")
+)
+def get_upgrade_metrics(
+    request: Request,
+    response: Response,
+    bracket: str = "all",
+    character: str | None = None,
+):
+    """Which card to upgrade at a campfire Smith, ranked from real Smith choices.
+
+    Each Smith is treated like a card pick: the card upgraded beats every
+    other upgradeable card in that deck at that floor, and those head-to-heads
+    fit an Upgrade Elo with the same solver as the card-reward Codex Elo. One
+    row per card: `elo` (null when the card has too few Smith head-to-heads
+    in this slice), `picks` (times it was the card upgraded at a Smith),
+    `wins`, and the `win_rate` of those runs with a Wilson `win_rate_ci`.
+    Rows come sorted by `elo`, best first. Rank by `elo`: the win rate leans
+    toward cards that get upgraded in long runs.
+
+    `bracket` takes the player, skill and game mode keys of
+    /metrics/{entity_type} (`solo`, `2p`, `a10`, `wr50`, `standard`,
+    `solo:a10`, ...). Game version parts are not supported here and are a
+    400, like any unknown bracket. `character` (e.g. IRONCLAD) ranks that
+    character's own Smith choices, a co-op seat counting as its own
+    character; it combines with any bracket.
+    """
+    try:
+        bracket, bchar = split_bracket_character(bracket)
+        bracket = ensure_known_bracket(bracket)
+        return _metrics_response("upgrades", bracket, character or bchar)
+    except UnknownBracket as e:
+        raise HTTPException(status_code=400, detail=f"unknown bracket: {e}")
+
+
 @router.get("/metrics/{entity_type}", tags=["Runs"])
 @limiter.limit(rate_limit_config.endpoint_limit("runs.get_entity_metrics", "60/minute"))
 def get_entity_metrics(

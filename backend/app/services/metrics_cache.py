@@ -24,6 +24,7 @@ logger = logging.getLogger(__name__)
 ENTITY_KINDS = ("cards", "relics", "potions")
 SECTION_KINDS = ("shops", "events", "campfires")
 KINDS = ENTITY_KINDS + SECTION_KINDS
+UPGRADES = "upgrades"
 
 TTL_SECONDS = 8 * 60 * 60
 _REFRESH_BELOW_SECONDS = 2 * 60 * 60
@@ -59,8 +60,19 @@ def stamp(kind: str, bracket: str, character: str | None, loaded: bool) -> str |
     from . import lake_stats, official_content, run_entity_stats
 
     try:
-        if loaded:
-            parts: list[Any] = [lake_stats._cube_sig()]
+        if kind == UPGRADES:
+            if loaded:
+                parts: list[Any] = [
+                    (lake_stats.entity_store_with_mtime() or (None,))[0],
+                    (lake_stats.upgrade_store_with_mtime() or (None,))[0],
+                ]
+            else:
+                parts = [
+                    lake_stats.entity_store_disk_mtime(),
+                    lake_stats.upgrade_store_disk_mtime(),
+                ]
+        elif loaded:
+            parts = [lake_stats._cube_sig()]
         else:
             parts = [lake_stats.entity_cube_disk_sig()]
         if kind in ENTITY_KINDS:
@@ -86,6 +98,8 @@ def table(
 
     if kind in ENTITY_KINDS:
         return run_entity_stats.get_entity_metrics_table(kind, bracket, character)
+    if kind == UPGRADES:
+        return run_entity_stats.get_upgrade_metrics_table(bracket, character)
     if kind == "shops":
         return run_entity_stats.get_shop_metrics_table(bracket)
     if kind == "events":

@@ -3632,6 +3632,64 @@ def get_campfire_metrics_table(
     }
 
 
+def get_upgrade_metrics_table(
+    bracket: str = "all", character: str | None = None
+) -> dict[str, Any]:
+    """Smith rankings for one bracket: per card, its Upgrade Elo (fitted
+    over Smith choices, the card upgraded beating the rest of the
+    upgradeable deck), how often it was the card upgraded at a Smith, and
+    the win rate of those runs. A bracket with a game version part is
+    UnknownBracket: Smith choices are not split by version."""
+    from . import lake_stats
+
+    parsed = lake_stats._parse_lake_bracket(bracket)
+    if parsed is None or parsed[3] is not None:
+        raise UnknownBracket(bracket)
+    mode, player, skill, _version = parsed
+    character = (character or "").strip().upper() or None
+
+    elo_map = lake_stats.bracket_elo_for(bracket, "upg", character)
+    if elo_map is None:
+        if character:
+            elo_map = {}
+        else:
+            hit = lake_stats.entity_store_with_mtime()
+            cards = ((hit[1] if hit else {}).get("entities") or {}).get("cards") or {}
+            elo_map = {
+                cid: agg["upg"]["elo"]
+                for cid, agg in cards.items()
+                if (agg.get("upg") or {}).get("elo") is not None
+            }
+    store = lake_stats.upgrade_store_with_mtime()
+    cells = (store[1] if store else {}).get("cells") or {}
+    counts = lake_stats.fold_smith_counts(cells, mode, player, skill, character)
+
+    official = _official_entity_ids("cards")
+    rows = []
+    for cid in set(elo_map) | set(counts):
+        if official and cid not in official:
+            continue
+        picks, wins = counts.get(cid, (0, 0))
+        rows.append(
+            {
+                "id": cid,
+                "elo": elo_map.get(cid),
+                "picks": picks,
+                "wins": wins,
+                "win_rate": round(wins / picks * 100, 1) if picks else None,
+                "win_rate_ci": wilson_interval(wins, picks),
+            }
+        )
+    rows.sort(key=lambda r: (r["elo"] is None, -(r["elo"] or 0), -r["picks"], r["id"]))
+    return {
+        "bracket": bracket or "all",
+        "character": character,
+        "total_smiths": sum(r["picks"] for r in rows),
+        "data_through": (store[1] if store else {}).get("data_through"),
+        "rows": rows,
+    }
+
+
 def get_top_entities_for_character(
     entity_type: str, character: str, limit: int = 5
 ) -> list[dict[str, Any]]:

@@ -26,8 +26,9 @@ def test_smith_pairs_follow_the_documents_own_seat(tmp_path, monkeypatch):
     write("excluded", "SELECT 'x' AS run_hash WHERE false")
     write(
         "players",
-        "SELECT * FROM (VALUES ('guest', 2, 77), ('solo', 1, 76561198000000001))"
-        " t(run_hash, player_idx, player_id)",
+        "SELECT * FROM (VALUES ('guest', 2, 77, 'SILENT'),"
+        " ('solo', 1, 76561198000000001, 'IRONCLAD'))"
+        " t(run_hash, player_idx, player_id, character)",
     )
     write(
         "upgrades",
@@ -41,8 +42,12 @@ def test_smith_pairs_follow_the_documents_own_seat(tmp_path, monkeypatch):
         " t(run_hash, player_idx, card, floor_added)",
     )
     assert lake_stats.upgrade_pair_counts_by_tier(con) == {
-        (0, 0, 2): {("NEUTRALIZE", "SURVIVOR"): 1},
-        (0, 0, 1): {("BASH", "ANGER"): 1},
+        (0, 0, 2, "SILENT"): {("NEUTRALIZE", "SURVIVOR"): 1},
+        (0, 0, 1, "IRONCLAD"): {("BASH", "ANGER"): 1},
+    }
+    assert lake_stats.smith_extract(con)[1] == {
+        "standard|2|0|0|SILENT": {"NEUTRALIZE": [1, 1]},
+        "standard|1|0|0|IRONCLAD": {"BASH": [1, 1]},
     }
     assert lake_stats.upgrade_pair_counts(con) == {
         ("NEUTRALIZE", "SURVIVOR"): 1,
