@@ -155,6 +155,9 @@ def delete_run(run_hash: str, runs_dir: Path) -> dict[str, Any]:
         player_stats_cache.forget_owners(owners)
         # Blob docs key on _id == run_hash. Without this the shared-run
         # endpoint's Mongo fallback resurrects moderation-deleted runs.
+        from .runs_db_mongo import record_run_deletion
+
+        record_run_deletion(run_hash, "admin", _db())
         blob_deleted = _db()["run_blobs"].delete_one({"_id": run_hash}).deleted_count
     file_removed = False
     blob = runs_dir / f"{run_hash}.json"

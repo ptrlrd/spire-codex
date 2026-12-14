@@ -4888,6 +4888,24 @@ def _tombstones():
     return _get_collection().database["run_tombstones"]
 
 
+RUN_DELETIONS = "run_deletions"
+
+
+def record_run_deletion(run_hash: str, source: str, db=None) -> None:
+    """Note a run deleted for good, so a restore from the R2 run archive
+    leaves it out. Best effort: a failed note never blocks the delete."""
+    try:
+        if db is None:
+            db = _get_collection().database
+        db[RUN_DELETIONS].update_one(
+            {"_id": run_hash},
+            {"$set": {"deleted_at": datetime.now(timezone.utc), "source": source}},
+            upsert=True,
+        )
+    except Exception:
+        logger.warning("run deletion note failed for %s", run_hash, exc_info=True)
+
+
 def moderation_tombstone(run_hash: str) -> str | None:
     """The reason a moderator hid this run before its owner deleted it, or
     None. A failed lookup reads as no tombstone so it never blocks an upload."""
@@ -5011,6 +5029,7 @@ def _remove_run(run: dict, guard: dict | None = None) -> bool:
             logger.warning("competitive forfeit failed for %s", run_hash, exc_info=True)
     if not run.get("hidden") and not run.get("deleted_at"):
         bump_stats_counters(run, -1)
+    record_run_deletion(run_hash, "owner")
     _blob_collection().delete_one({"_id": run_hash})
     try:
         from .replays_db import _coll as _replays
