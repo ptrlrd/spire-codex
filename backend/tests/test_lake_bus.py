@@ -70,6 +70,7 @@ def test_serve_set_covers_request_path_reads():
         "entity_store.json",
         "entity_cube.json.gz",
         "encounter_store.json",
+        "upgrade_store.json",
         "charts_blob.json.gz",
         "frame.parquet",
         "generation.json",

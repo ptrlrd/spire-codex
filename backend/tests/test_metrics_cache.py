@@ -514,3 +514,22 @@ def test_uncached_folds_read_the_fold_cache_without_adding_to_it(monkeypatch):
     assert lake_stats._cached_fold(("t", "b"), compute(4)) == {"v": 4}
     assert calls == [1, 2, 4]
     assert set(lake_stats._fold_cache) == {("t", "a"), ("t", "b")}
+
+
+def test_upgrade_route_caches_per_character_and_rejects_versions(redis, lake):
+    for _ in range(2):
+        _call(
+            runs.get_upgrade_metrics,
+            request=None,
+            response=None,
+            bracket="solo",
+            character="ironclad",
+        )
+    _call(runs.get_upgrade_metrics, request=None, response=None, bracket="a10:silent")
+    assert lake["builds"] == [
+        ("upgrades", "solo", "IRONCLAD", None),
+        ("upgrades", "a10", "SILENT", None),
+    ]
+    with pytest.raises(runs.HTTPException) as err:
+        _call(runs.get_upgrade_metrics, request=None, response=None, bracket="nope")
+    assert err.value.status_code == 400

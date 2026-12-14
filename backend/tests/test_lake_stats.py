@@ -371,8 +371,8 @@ def test_fold_tier_pairs_by_players():
 
 def test_fold_upgrade_pairs_by_players():
     tiers = {
-        (1, 2, 1): {("A", "B"): 2},
-        (0, 0, 2): {("A", "B"): 4},
+        (1, 2, 1, "IRONCLAD"): {("A", "B"): 2},
+        (0, 0, 2, "SILENT"): {("A", "B"): 4},
     }
     assert lake_stats.fold_upgrade_pairs(tiers) == {("A", "B"): 6}
     assert lake_stats.fold_upgrade_pairs(tiers, players=2) == {("A", "B"): 4}
@@ -380,6 +380,8 @@ def test_fold_upgrade_pairs_by_players():
         ("A", "B"): 2
     }
     assert lake_stats.fold_upgrade_pairs(tiers, players=3) == {}
+    assert lake_stats.fold_upgrade_pairs(tiers, character="SILENT") == {("A", "B"): 4}
+    assert lake_stats.fold_upgrade_pairs(tiers, players=2, character="IRONCLAD") == {}
 
 
 def test_bracket_elo_for_player_counts(monkeypatch, tmp_path):
@@ -404,6 +406,9 @@ def test_bracket_elo_for_player_counts(monkeypatch, tmp_path):
                     "relics:pl:2": {"R": 1450.0},
                     "upg:pl:2": {"X": 1350.0},
                     "upg:pl:2:a10": {"X": 1360.0},
+                    "upg:a10": {"X": 1370.0},
+                    "upg:char:SILENT": {"X": 1380.0},
+                    "upg:pl:2:char:SILENT:a10": {"X": 1390.0},
                 },
             }
         )
@@ -423,7 +428,10 @@ def test_bracket_elo_for_player_counts(monkeypatch, tmp_path):
     assert f("2p", "relics") == {"R": 1450.0}
     assert f("2p", "upg") == {"X": 1350.0}
     assert f("2p:a10", "upg") == {"X": 1360.0}
-    assert f("a10", "upg") is None
+    assert f("a10", "upg") == {"X": 1370.0}
+    assert f("all", "upg", "silent") == {"X": 1380.0}
+    assert f("2p:wr50", "upg", "silent") == {"X": 1390.0}
+    assert f("2p", "upg", "silent") == {}
     # A store without that party size's fits keeps the old lookups.
     assert f("3p") is None
     assert f("3p:a10") == {"X": 1600.0}
