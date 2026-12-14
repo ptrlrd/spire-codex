@@ -16,14 +16,35 @@ const API =
 
 type Props = { params: Promise<{ locale: string }> };
 
+async function fetchCharacters(locale: string): Promise<Character[]> {
+  try {
+    const res = await fetch(`${API}/api/characters?lang=${locale}`, {
+      next: { revalidate: 300 },
+    });
+    return res.ok ? await res.json() : [];
+  } catch {
+    return [];
+  }
+}
+
+function characterNames(characters: Character[]): string {
+  return inCharacterOrder(characters, (c) => c.id)
+    .map((c) => c.name.replace(/^The /, ""))
+    .join(", ");
+}
+
 export async function generateMetadata({ params }: Props): Promise<Metadata> {
   const locale = localeOf((await params).locale);
   const t = await getT(locale);
+  const characters = await fetchCharacters(locale);
   return buildPageMetadata({
     locale,
     path: "/characters",
     title: t("Characters"),
-    description: t("characters_meta_description"),
+    description: t("characters_meta_description", {
+      count: characters.length,
+      names: characterNames(characters),
+    }),
   });
 }
 
@@ -32,13 +53,7 @@ export default async function CharactersPage({ params }: Props) {
   const t = await getT(locale);
   const heading = pageHeading(locale, t("Characters"));
   const tagline = t("characters_tagline");
-  let characters: Character[] = [];
-  try {
-    const res = await fetch(`${API}/api/characters?lang=${locale}`, {
-      next: { revalidate: 300 },
-    });
-    if (res.ok) characters = await res.json();
-  } catch {}
+  const characters = await fetchCharacters(locale);
   const betaCharacters = await fetchBetaAdditions<Character>(
     "characters",
     locale,

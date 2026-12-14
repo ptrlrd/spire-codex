@@ -45,7 +45,10 @@ export function entityTitle(
   name: string,
   type: string,
   qualifier?: string,
+  hook?: string,
 ): string {
+  if (locale === "eng" && hook)
+    return `${name} - STS2 ${[qualifier, type].filter(Boolean).join(" ")}: ${hook} | ${SITE_NAME}`;
   if (locale === "eng" && qualifier)
     return `${name} - ${qualifier} ${type} - ${GAME_NAME} | ${SITE_NAME}`;
   const base = `${name} - ${GAME_NAME} ${type}`;
@@ -162,6 +165,8 @@ export interface PageMetadataInput {
   entityType?: string;
   /** English-only words before the type word ("Ironclad Rare Skill"), see `entityQualifier`. */
   entityQualifier?: string;
+  /** English-only reason to click, after the type word ("Win Rate & Upgrade"). Replaces the game name with "STS2" to keep the title short. */
+  entityHook?: string;
   description?: string;
   ogType?: "website" | "article" | "profile";
   image?: string;
@@ -188,6 +193,7 @@ export function buildPageMetadata({
   title,
   entityType,
   entityQualifier: qualifier,
+  entityHook,
   ogType,
   image,
   noIndex,
@@ -201,7 +207,7 @@ export function buildPageMetadata({
   const fullTitle =
     entityType === undefined
       ? pageTitle(locale, title)
-      : entityTitle(locale, title, entityType, qualifier);
+      : entityTitle(locale, title, entityType, qualifier, entityHook);
   const hidden =
     noIndex === true ||
     (supressLanguageAlternates === true && locale !== "eng");

@@ -99,10 +99,14 @@ type Props = {
 export async function generateMetadata({ params }: Props): Promise<Metadata> {
   const locale = localeOf((await params).locale);
   const t = await getT(locale);
+  const latestPatch = await fetchLatestPatch();
+  const title = t("Patch Notes & Updates");
   return buildPageMetadata({
     locale,
     path: "/news",
-    title: t("Patch Notes & Updates"),
+    title: latestPatch
+      ? `${title} (${versionLabel(latestPatch.game_version)})`
+      : title,
     description: t("news_meta_description"),
   });
 }
