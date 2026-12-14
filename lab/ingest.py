@@ -217,6 +217,7 @@ def main() -> None:
         }
         _append_metric(record)
         print(f"generation {generation_id} FAILED in extract/build: {e}", flush=True)
+        _archive_runs()
         sys.exit(1)
     t_build = time.time()
     # Per-stage wall clock for the manifest: total_seconds said the store
@@ -318,6 +319,7 @@ def main() -> None:
         }
         _append_metric(record)
         print(f"generation {generation_id} FAILED in prepare_session: {e}", flush=True)
+        _archive_runs()
         sys.exit(1)
 
     # Isolated per stage: one store OOMing must not skip the independent
@@ -579,6 +581,7 @@ def main() -> None:
                 publish_lake.publish()
             except Exception as e:
                 print(f"lake publish failed: {e}", flush=True)
+        _archive_runs()
         _runs_export()
         _run_vectors()
         print("ingest complete", flush=True)
@@ -590,8 +593,20 @@ def main() -> None:
             "manifest not advanced",
             flush=True,
         )
+        _archive_runs()
         sys.exit(1)
         sys.exit(1)
+
+
+def _archive_runs() -> None:
+    if os.environ.get("LAKE_R2_PUBLISH", "").strip().lower() != "on":
+        return
+    try:
+        import archive_runs
+
+        archive_runs.run()
+    except Exception as e:
+        print(f"run archive failed: {e}", flush=True)
 
 
 def _runs_export() -> None:

@@ -65,6 +65,8 @@ docker compose -f docker-compose.prod.yml run -d --rm --entrypoint python lake-i
 - `build_lake.py`, `build.sql`, `build_page.sql`, `floor_tables.sql`: staging pages into the parquet lake, parsing only what changed
 - `ingest.py`, `run_stage.py`: the nightly cycle and the single-stage runner
 - `publish_lake.py`, `pull_lake.py`: upload the serve artifacts to R2 after a cycle; pull the newest generation into `/lake` on the serving box
+- `archive_runs.py`: keep every run in R2 under `archive/` at the end of each cycle (final staging pages, the deleted-run list, the hidden/owner sidecars, and a weekly dump of the other Mongo collections). `--backfill-deletions` once notes every archived run already gone from Mongo
+- `restore_runs.py`: rebuild from that archive: `download`, then `meta` (users and the other collections, into empty collections only), then `runs` (replays each run through the normal submit, last copy wins, deleted runs left out)
 - `edge_purge.py`: Cloudflare purge for the analytics endpoints after a cycle
 - `export_dump.py`: the daily full-corpus run export
 - `precompute_insights.py`, `player_elo_board.py`, `player_stats.py`, `replay_guard.py`: the stages of the same name
