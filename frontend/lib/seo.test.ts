@@ -56,6 +56,25 @@ describe("entity titles", () => {
       "Attiser - Slay the Spire 2 Carte | Spire Codex (Français)",
     );
   });
+  it("swaps the game name for STS2 and ends English titles on the hook", () => {
+    expect(
+      entityTitle(
+        "eng",
+        "Death March",
+        "Card",
+        "Necrobinder",
+        "Win Rate & Upgrade",
+      ),
+    ).toBe(
+      "Death March - STS2 Necrobinder Card: Win Rate & Upgrade | Spire Codex",
+    );
+    expect(entityTitle("eng", "Apotheosis", "Card", "", "Upgrade")).toBe(
+      "Apotheosis - STS2 Card: Upgrade | Spire Codex",
+    );
+    expect(entityTitle("deu", "Todesmarsch", "Karte", "", "Upgrade")).toBe(
+      "Todesmarsch - Slay the Spire 2 Karte | Spire Codex (Deutsch)",
+    );
+  });
   it("skips colors and rarities that are not words a player searches", () => {
     expect(
       entityQualifier({ character: "curse", rarity: null, kind: "Curse" }),

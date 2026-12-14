@@ -172,7 +172,7 @@ export const X7: Record<string, Record<string, string>> = {
     ind: "Riwayat pembaruan Slay the Spire 2 dan changelog Spire Codex. Ikuti patch game, perubahan balance, dan konten baru.",
   },
   characters_meta_description: {
-    eng: "All playable characters in Slay the Spire 2, view starting decks, relics, HP, gold, energy, and more.",
+    eng: "{count, plural, =0 {All playable characters in Slay the Spire 2} other {All # playable Slay the Spire 2 characters: {names}}}. Starting decks, relics, HP, gold and energy for each.",
     deu: "Alle spielbaren Charaktere in Slay the Spire 2 (STS2): Startdecks, Relikte, LP, Gold, Energie und mehr.",
     esp: "Todos los personajes jugables de Slay the Spire 2 (STS2): mazos iniciales, reliquias, PV, oro, energía y más.",
     fra: "Tous les personnages jouables de Slay the Spire 2 (STS2) : decks de départ, reliques, PV, pièces d'or, énergie et plus.",
@@ -1521,7 +1521,7 @@ export const X7: Record<string, Record<string, string>> = {
     ind: "{name} adalah {kind} di Slay the Spire 2 (sts2){hasDesc, select, yes {: {desc}} other {.}}",
   },
   card_meta_description: {
-    eng: "{name} is {kind} in Slay the Spire 2 (sts2). {descFlat}{keywords}",
+    eng: "{name} is {kind} in STS2.{stats} {descFlat}{keywords}",
     deu: "Slay the Spire 2 (STS2) Karte, {name}: {descFlat}",
     esp: "Slay the Spire 2 (STS2) Carta, {name}: {descFlat}",
     fra: "Slay the Spire 2 (STS2) Carte, {name}: {descFlat}",

@@ -21,6 +21,10 @@ import {
 } from "@/lib/seo";
 import JsonLd from "@/app/components/JsonLd";
 import { kindPhrase } from "@/lib/kind-phrase";
+import { cardStatsSentence, cardTitleHook } from "@/lib/card-meta";
+import { resolveBracket } from "@/lib/entity-cohort";
+import { DEFAULT_SOLO_BRACKET } from "@/lib/content-brackets";
+import type { BracketStat } from "@/app/components/EntityRunStats";
 import { buildDetailPageJsonLd, buildFAQPageJsonLd } from "@/lib/jsonld";
 import { gameDataLastModIso } from "@/lib/content-dates";
 import { redirectMissingEntity } from "@/lib/redirect-helpers";
@@ -78,6 +82,7 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
         noIndex: true,
       });
     const card = await res.json();
+    const soloStats = await fetchSoloStats(id);
     const color = (card.color || "").replace(/^\w/, (c: string) =>
       c.toUpperCase(),
     );
@@ -99,11 +104,10 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
       noIndex: betaOnlyVersion(res) !== null,
       title: card.name,
       entityType: t("Card"),
-      entityQualifier: entityQualifier({
-        character: card.color,
-        rarity: card.rarity_key === card.type_key ? null : card.rarity_key,
-        kind: card.type_key,
-      }),
+      entityQualifier:
+        entityQualifier({ character: card.color }) ||
+        entityQualifier({ kind: card.type_key }),
+      entityHook: cardTitleHook(soloStats, card.upgrade_description),
       description: clipMetaDescription(
         t("card_meta_description", {
           name: card.name,
@@ -120,6 +124,7 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
           ),
           descFlat,
           keywords,
+          stats: cardStatsSentence(soloStats),
         }),
       ),
       ogType: "article",
@@ -133,6 +138,11 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
       noIndex: true,
     });
   }
+}
+
+async function fetchSoloStats(id: string): Promise<BracketStat | null> {
+  const stats = await fetchEntityStats("cards", id);
+  return stats ? resolveBracket(stats, DEFAULT_SOLO_BRACKET).block : null;
 }
 
 export default async function Page({ params }: Props) {
