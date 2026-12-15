@@ -1013,6 +1013,13 @@ def _merge_accs(cells: list[dict]) -> dict:
     return out
 
 
+_DIED_SQL = (
+    "NOT coalesce(e.win, false) AND NOT coalesce(e.was_abandoned, false)"
+    " AND (coalesce(e.killed_by_encounter, 'NONE') NOT IN ('', 'NONE')"
+    " OR coalesce(e.killed_by_event, 'NONE') NOT IN ('', 'NONE'))"
+)
+
+
 def _build_community_cube() -> dict[str, dict]:
     """One pass over the lake producing a community accumulator per bracket
     cell (mode x players x A10 x winrate band)."""
@@ -1071,8 +1078,7 @@ def _build_community_cube() -> dict[str, dict]:
             " [struct_pack(damage_taken := x.damage_taken, max_hp := x.max_hp)"
             " FOR x IN f.players] AS players,"
             " e.cell AS cell, lower(e.character) AS ch,"
-            " coalesce(e.killed_by_encounter, '') <> ''"
-            "  OR coalesce(e.killed_by_event, '') <> '' AS died"
+            f" {_DIED_SQL} AS died"
             f" FROM read_parquet('{lake}/floors.parquet') f"
             " JOIN cells e ON f.run_hash = e.run_hash"
             " WHERE f.map_point_type IS NOT NULL AND f.map_point_type <> '')"
