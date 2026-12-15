@@ -47,7 +47,9 @@ WITH last_room AS (
     arg_max(fe.room_type, fe.act * 10000 + fe.floor_idx) AS room_type
   FROM read_parquet('/lake/floor_events.parquet') fe
   JOIN eligible e ON fe.run_hash = e.run_hash
-  WHERE coalesce(e.killed_by_encounter, '') <> '' OR coalesce(e.killed_by_event, '') <> ''
+  WHERE NOT coalesce(e.win, false) AND NOT coalesce(e.was_abandoned, false)
+    AND (coalesce(e.killed_by_encounter, 'NONE') NOT IN ('', 'NONE')
+      OR coalesce(e.killed_by_event, 'NONE') NOT IN ('', 'NONE'))
   GROUP BY 1
 )
 SELECT room_type, count(*) AS deaths FROM last_room GROUP BY 1 ORDER BY 2 DESC;
