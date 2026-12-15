@@ -404,3 +404,21 @@ def test_prewarm_slices_match_on_demand_computes(monkeypatch):
     # The slices really are filtered: the Silent-only slice walked one run.
     assert slices[":SILENT"]["runs_walked"] == 1
     assert slices[":"]["runs_walked"] == 2
+
+
+def test_abandons_are_counted_apart_from_losses():
+    rows = [
+        {"run_hash": "won", "win": True, "character": "IRONCLAD", "ascension": 10},
+        {"run_hash": "lost", "win": False, "character": "IRONCLAD", "ascension": 10},
+        {"run_hash": "quit", "win": False, "character": "IRONCLAD", "ascension": 10},
+    ]
+    blobs = {
+        "won": {"win": True},
+        "lost": {"win": False},
+        "quit": {"win": False, "was_abandoned": True},
+    }
+    acc = community_stats._new_acc_one()
+    assert user_insights._accumulate_rows(rows, blobs, acc) == 3
+    assert acc["total_runs"] == 3
+    assert acc["total_wins"] == 1
+    assert acc["total_abandoned"] == 1
