@@ -167,6 +167,7 @@ export interface Insights {
   total_runs: number;
   total_wins?: number;
   total_losses?: number;
+  total_abandoned?: number;
   win_rate?: number;
   by_character?: CharacterRow[];
   runs_walked: number;
@@ -1071,16 +1072,17 @@ export function InsightsPanels({
 
   return (
     <div className="space-y-4">
-      <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
+      <div className="grid grid-cols-2 sm:grid-cols-5 gap-3">
         {[
           [t("Runs"), data.total_runs],
           [t("Wins"), data.total_wins ?? 0],
           [t("Losses"), losses ?? 0],
+          [t("Abandoned"), data.total_abandoned ?? 0],
           [t("Win rate"), `${data.win_rate ?? 0}%`],
-        ].map(([label, value]) => (
+        ].map(([label, value], i) => (
           <div
             key={String(label)}
-            className="bg-[var(--bg-card)] rounded-lg border border-[var(--border-subtle)] p-4 text-center"
+            className={`bg-[var(--bg-card)] rounded-lg border border-[var(--border-subtle)] p-4 text-center ${i === 0 ? "col-span-2 sm:col-span-1" : ""}`}
           >
             <p className="text-2xl font-bold text-[var(--accent-gold)] tabular-nums">
               {value}

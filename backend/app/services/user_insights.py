@@ -934,6 +934,7 @@ def _accumulate_rows(rows: list[dict], blobs: dict[str, dict], acc: dict) -> int
                 is_win=bool(r.get("win")),
                 character=r.get("character") or "",
                 ascension=r.get("ascension") or 0,
+                is_abandoned=bool(blob.get("was_abandoned")),
             )
             walked += 1
         except Exception:
