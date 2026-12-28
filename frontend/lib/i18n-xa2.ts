@@ -67,7 +67,7 @@ export const XA2: Record<string, Record<string, string>> = {
     pol: "Zaloguj się przez Steam, aby otrzymać link do udostępnienia.",
     ptb: "Entre com o Steam para receber um link de compartilhamento.",
     rus: "Войдите через Steam, чтобы получить ссылку для общего доступа.",
-    spa: "Iniciá sesión con Steam para obtener un enlace para compartir.",
+    spa: "Inicia sesión con Steam para obtener un enlace para compartir.",
     tha: "เข้าสู่ระบบด้วย Steam เพื่อรับลิงก์สำหรับแชร์",
     tur: "Paylaşım bağlantısı almak için Steam ile giriş yap.",
     zhs: "使用 Steam 登录即可获得分享链接。",
