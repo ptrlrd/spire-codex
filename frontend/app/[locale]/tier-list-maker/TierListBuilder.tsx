@@ -30,6 +30,18 @@ import { createTierList, saveTierListImage, updateTierList } from "./api";
 import { fullCardUrl, CARD_RENDER_LANGS } from "@/lib/image-url";
 import { LANG_NAMES } from "@/lib/languages";
 import {
+  contentKey,
+  draftKey,
+  fingerprint,
+  placeEntities,
+  readDraft,
+  rememberSignInReturn,
+  removeDraft,
+  serializeDraft,
+  writeDraft,
+  type DraftContent,
+} from "@/lib/tier-list-draft";
+import {
   GROUPS_BY_TYPE,
   RARITY_ORDER,
   ENTITY_LABEL,
@@ -102,6 +114,24 @@ function inlineOklchAsRgb(root: HTMLElement): () => void {
 }
 
 const PLAYERS_KEY = "cards-players";
+const DRAFT_DEBOUNCE_MS = 400;
+const draftStorage = () => localStorage;
+const tabStorage = () => sessionStorage;
+
+/** The parts of the builder that make up the list. */
+function toContent(
+  title: string,
+  tierMeta: Omit<Tier, "items">[],
+  containers: Containers,
+  comments: Record<string, string>,
+): DraftContent {
+  return {
+    title,
+    tiers: tierMeta.map((t) => ({ ...t, items: containers[t.id] ?? [] })),
+    unranked: containers[TRAY_ID] ?? [],
+    comments,
+  };
+}
 
 // Synthetic tray filter that matches beta-only entities by their `beta` flag
 // instead of their color/pool group, so beta content has a one-click pill.
@@ -175,28 +205,16 @@ export default function TierListBuilder({
     }));
   });
 
-  const [containers, setContainers] = useState<Containers>(() => {
-    const known = new Set(allIds);
-    const next: Containers = {};
-    const placed = new Set<string>();
-    if (initial) {
-      for (const t of initial.tiers) {
-        next[t.id] = t.items.filter((id) => known.has(id));
-        next[t.id].forEach((id) => placed.add(id));
-      }
-    } else {
-      for (const t of tierMeta) next[t.id] = [];
-    }
-    // Tray = saved unranked (kept in order) plus any entity not placed
-    // anywhere (covers new game content added since the list was saved).
-    const trayFromSaved = (initial?.unranked ?? []).filter(
-      (id) => known.has(id) && !placed.has(id),
-    );
-    trayFromSaved.forEach((id) => placed.add(id));
-    const leftover = allIds.filter((id) => !placed.has(id));
-    next[TRAY_ID] = [...trayFromSaved, ...leftover];
-    return next;
-  });
+  // Anything not placed in a row or the saved tray lands in the tray, which
+  // covers new game content added since the list was saved.
+  const [containers, setContainers] = useState<Containers>(() =>
+    placeEntities(
+      initial?.tiers ?? tierMeta.map((t) => ({ id: t.id, items: [] })),
+      initial?.unranked ?? [],
+      allIds,
+      TRAY_ID,
+    ),
+  );
 
   const [title, setTitle] = useState(
     initial?.title ??
@@ -251,6 +269,98 @@ export default function TierListBuilder({
       return next;
     });
     setCommentFor(null);
+  }
+
+  // ── Browser draft ────────────────────────────────────────────────────
+  // `pristine` is the list as it was loaded or last saved; only edits away
+  // from it are kept as a draft. `base` identifies the server copy those
+  // edits started from, so a draft never overwrites a newer save.
+  const content = useMemo(
+    () => toContent(title, tierMeta, containers, comments),
+    [title, tierMeta, containers, comments],
+  );
+  const [pristine, setPristine] = useState<DraftContent>(() => content);
+  const [base, setBase] = useState<string | null>(() =>
+    initial
+      ? fingerprint({ ...initial, comments: initial.comments ?? {} })
+      : null,
+  );
+  const dirty = useMemo(
+    () => contentKey(content) !== contentKey(pristine),
+    [content, pristine],
+  );
+  const [restored, setRestored] = useState(false);
+  const [draftFailed, setDraftFailed] = useState(false);
+  const pendingWriteRef = useRef<(() => void) | null>(null);
+  // A just-restored draft is not rewritten until it is edited, so entities
+  // that failed to load this time are not erased from it by opening the page.
+  const restoredKeyRef = useRef<string | null>(null);
+
+  function applyContent(next: DraftContent) {
+    const meta = next.tiers.map((t) => ({
+      id: t.id,
+      label: t.label,
+      color: t.color,
+    }));
+    const placed = placeEntities(next.tiers, next.unranked, allIds, TRAY_ID);
+    setTitle(next.title);
+    setTierMeta(meta);
+    setContainers(placed);
+    setComments(next.comments);
+    return toContent(next.title, meta, placed, next.comments);
+  }
+
+  // Read storage after mount, never during render.
+  useEffect(() => {
+    const draft = readDraft(
+      draftStorage,
+      draftKey(entityType, savedIdRef.current),
+      entityType,
+      base,
+    );
+    if (draft) restoredKeyRef.current = contentKey(applyContent(draft));
+    setRestored(true);
+    // Runs once; the loader remounts the builder for a different list.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  useEffect(() => {
+    if (!restored) return;
+    const key = draftKey(entityType, savedIdRef.current);
+    if (!dirty) {
+      pendingWriteRef.current = null;
+      removeDraft(draftStorage, key);
+      return;
+    }
+    if (contentKey(content) === restoredKeyRef.current) return;
+    restoredKeyRef.current = null;
+    const write = () => {
+      pendingWriteRef.current = null;
+      const value = serializeDraft(content, entityType, base);
+      setDraftFailed(!writeDraft(draftStorage, key, value));
+    };
+    pendingWriteRef.current = write;
+    const timer = setTimeout(write, DRAFT_DEBOUNCE_MS);
+    return () => clearTimeout(timer);
+  }, [content, dirty, restored, base, entityType]);
+
+  // Don't lose the last edit to the debounce when the page or builder closes.
+  useEffect(() => {
+    const flush = () => pendingWriteRef.current?.();
+    window.addEventListener("pagehide", flush);
+    return () => {
+      window.removeEventListener("pagehide", flush);
+      flush();
+    };
+  }, []);
+
+  function discardDraft() {
+    const question = savedShareId
+      ? t("Discard your unsaved changes and go back to the saved list?")
+      : t("Start over? This deletes the draft saved in this browser.");
+    if (!window.confirm(question)) return;
+    pendingWriteRef.current = null;
+    applyContent(pristine);
   }
 
   const sensors = useSensors(
@@ -368,18 +478,23 @@ export default function TierListBuilder({
   // ── Save / share ─────────────────────────────────────────────────────
   function buildPayload() {
     return {
+      ...content,
       title:
         title.trim() ||
         t("My {type} Tier List", { type: t(ENTITY_LABEL[entityType]) }),
       entity_type: entityType,
-      tiers: tierMeta.map((t) => ({ ...t, items: containers[t.id] ?? [] })),
-      unranked: containers[TRAY_ID] ?? [],
-      comments,
     };
   }
 
   async function handleSave() {
     if (!user) {
+      // Steam sign-in lands on the profile, so note where to come back to.
+      pendingWriteRef.current?.();
+      rememberSignInReturn(
+        tabStorage,
+        window.location.pathname + window.location.search,
+        Date.now(),
+      );
       window.location.href = loginSteam;
       return;
     }
@@ -393,7 +508,16 @@ export default function TierListBuilder({
       } else {
         result = await createTierList(payload);
       }
+      // The server has this list now. Edits made while the request was in
+      // flight stay dirty and are kept under the saved list's own draft.
+      pendingWriteRef.current = null;
+      restoredKeyRef.current = null;
+      if (!savedIdRef.current) {
+        removeDraft(draftStorage, draftKey(entityType));
+      }
       savedIdRef.current = result.id;
+      setPristine(content);
+      setBase(fingerprint({ ...result, comments: result.comments ?? {} }));
       setSavedShareId(result.share_id);
       // Refresh the share/OG preview in the background — best-effort, and it
       // doesn't interrupt editing.
@@ -609,6 +733,25 @@ export default function TierListBuilder({
               ? t("Save")
               : t("Sign in with Steam to save")}
         </button>
+      </div>
+
+      <div className="mb-3 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-[var(--text-muted)]">
+        <span className={draftFailed ? "text-danger" : undefined}>
+          {draftFailed
+            ? t("This browser could not save your draft.")
+            : t("Unsaved changes are kept in this browser.")}
+        </span>
+        {!user && !authLoading && (
+          <span>{t("Sign in with Steam to get a share link.")}</span>
+        )}
+        {dirty && (
+          <button
+            onClick={discardDraft}
+            className="underline hover:text-[var(--text-primary)]"
+          >
+            {savedShareId ? t("Discard unsaved changes") : t("Start over")}
+          </button>
+        )}
       </div>
 
       {error && <p className="mb-3 text-sm text-danger">{error}</p>}

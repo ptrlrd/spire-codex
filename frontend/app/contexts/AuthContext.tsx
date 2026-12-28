@@ -9,6 +9,7 @@ import {
   ReactNode,
 } from "react";
 import { acceptsUrlToken } from "@/lib/url-token";
+import { takeSignInReturn } from "@/lib/tier-list-draft";
 
 const API_BASE = process.env.NEXT_PUBLIC_API_URL ?? "http://localhost:8000";
 
@@ -141,6 +142,16 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     // Run only once on mount
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
+
+  // A sign-in started from the tier list maker goes back to it. Steam lands on
+  // the profile (or settings, when linking); the URL can't be relied on to say
+  // so, because AuthNotice strips the auth params before this provider runs.
+  useEffect(() => {
+    if (!user) return;
+    if (!/\/(profile|settings)$/.test(window.location.pathname)) return;
+    const returnTo = takeSignInReturn(() => sessionStorage, Date.now());
+    if (returnTo) window.location.replace(returnTo);
+  }, [user]);
 
   const logout = useCallback(async () => {
     localStorage.removeItem("spire_token");
