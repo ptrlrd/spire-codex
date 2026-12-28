@@ -112,6 +112,7 @@ def test_summary_counts_visible_replay_runs(env, monkeypatch):
 class RecordingColl:
     def __init__(self):
         self.query = None
+        self.sorted_by = None
 
     def count_documents(self, q, limit=None, maxTimeMS=None, hint=None):
         return 0
@@ -124,6 +125,7 @@ class RecordingColl:
         return self
 
     def sort(self, spec):
+        self.sorted_by = spec
         return self
 
     def skip(self, n):
@@ -161,3 +163,29 @@ def test_runs_list_route_passes_has_replay(env, monkeypatch):
         client.get("/api/runs/list", params={"has_replay": "true"}).status_code == 200
     )
     assert seen["has_replay"] is True
+
+
+@pytest.mark.parametrize(
+    "params,build_match",
+    [
+        ({"build_id": "v0.107.1"}, "v0.107.1"),
+        ({"build_ids": "v0.107.1,v0.111.0"}, {"$in": ["v0.107.1", "v0.111.0"]}),
+    ],
+)
+def test_build_filtered_replay_list_matches_its_index(
+    env, monkeypatch, params, build_match
+):
+    coll = RecordingColl()
+    monkeypatch.setattr(runs_db_mongo, "_get_collection", lambda: coll)
+    assert client.get("/api/replays", params=params).status_code == 200
+    assert coll.query == {
+        "hidden": {"$ne": True},
+        "has_replay": True,
+        "build_id": build_match,
+    }
+
+    specs = {o["name"]: (k, o) for k, o in runs_db_mongo._background_index_specs()}
+    keys, options = specs[runs_db_mongo.REPLAY_BUILD_INDEX]
+    assert options["partialFilterExpression"] == {"has_replay": True}
+    assert [k for k, _ in keys] == ["has_replay", "build_id", "submitted_at"]
+    assert coll.sorted_by == [keys[-1]]
