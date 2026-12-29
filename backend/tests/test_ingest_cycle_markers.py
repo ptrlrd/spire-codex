@@ -38,6 +38,7 @@ def test_start_record_is_written_first(ingest, tmp_path):
     assert recs == [
         {
             "generation_id": "20260907T001702Z",
+            "cycle": "full",
             "cycle_started_at": ingest._utc(1_788_999_000.0),
             "started": True,
             "complete": False,

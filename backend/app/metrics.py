@@ -286,6 +286,24 @@ lake_ingest_running = Gauge(
     multiprocess_mode="mostrecent",
 )
 
+lake_last_attempt_full = Gauge(
+    "spire_codex_lake_last_attempt_full",
+    "1 when the newest lake ingest record is a full cycle, 0 for a light one",
+    multiprocess_mode="mostrecent",
+)
+
+lake_last_full_success = Gauge(
+    "spire_codex_lake_last_full_success_timestamp_seconds",
+    "Unix time the newest complete full cycle finished (0 = none in the log)",
+    multiprocess_mode="mostrecent",
+)
+
+lake_last_full_attempt_complete = Gauge(
+    "spire_codex_lake_last_full_attempt_complete",
+    "1 when the newest full cycle that ended did so complete",
+    multiprocess_mode="mostrecent",
+)
+
 
 def read_lake_generation(lake_dir: Path) -> dict | None:
     try:
@@ -313,12 +331,55 @@ def read_lake_latest_attempt(lake_dir: Path) -> dict | None:
         k: rec.get(k)
         for k in (
             "generation_id",
+            "cycle",
             "cycle_started_at",
             "published_at",
             "complete",
             "failed_stage",
         )
     }
+
+
+# Light cycles bury the daily full one, so this looks much further back than the
+# newest-record read: about two weeks of records.
+_FULL_CYCLE_TAIL_BYTES = 128 * 1024
+
+
+def read_lake_last_full(lake_dir: Path) -> dict | None:
+    """How the daily full cycle is doing, which the newest record cannot say
+    once a light cycle has succeeded after it. `complete` and `failed_stage`
+    describe the newest full cycle that ended; `generation_id` and
+    `published_at` the newest one that ended complete (None if the log tail
+    holds none). Records written before cycles had a size were all full."""
+    try:
+        with open(lake_dir / "ingest_metrics.jsonl", "rb") as f:
+            f.seek(0, 2)
+            f.seek(max(0, f.tell() - _FULL_CYCLE_TAIL_BYTES))
+            lines = f.read().splitlines()
+    except OSError:
+        return None
+    newest = None
+    for raw in reversed(lines):
+        try:
+            rec = json.loads(raw)
+        except ValueError:
+            continue
+        if not isinstance(rec, dict) or rec.get("cycle", "full") != "full":
+            continue
+        if rec.get("started") and not rec.get("complete"):
+            continue
+        if newest is None:
+            newest = {
+                "complete": bool(rec.get("complete")),
+                "failed_stage": rec.get("failed_stage"),
+                "generation_id": None,
+                "published_at": None,
+            }
+        if rec.get("complete"):
+            newest["generation_id"] = rec.get("generation_id")
+            newest["published_at"] = rec.get("published_at")
+            break
+    return newest
 
 
 def _epoch(stamp) -> float:
@@ -338,6 +399,12 @@ def refresh_lake_gauges() -> None:
     attempt = _last_ingest_record(lake_dir)
     if not isinstance(attempt, dict):
         attempt = {}
+    last_full = read_lake_last_full(lake_dir) or {}
+    lake_last_attempt_full.set(
+        1 if attempt and attempt.get("cycle", "full") == "full" else 0
+    )
+    lake_last_full_success.set(_epoch(last_full.get("published_at")))
+    lake_last_full_attempt_complete.set(1 if last_full.get("complete") else 0)
     lake_generation_published.set(_epoch(generation.get("published_at")))
     lake_last_attempt.set(
         _epoch(attempt.get("published_at") or attempt.get("cycle_started_at"))

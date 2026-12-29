@@ -1,12 +1,16 @@
-"""Nightly lake ingest: incremental extract, then rebuild the parquet lake.
+"""Lake ingest cycle: incremental extract, rebuild the parquet lake, run the
+stages, publish.
 
 Runs to completion for host cron, using the backend image (pymongo for the extract,
-the pinned duckdb for the build). The shadow SQL files run too when
-present, so the nightly log carries fresh comparison inputs for free.
+the pinned duckdb for the build). A full cycle runs every stage; a light cycle
+(--light) runs only LIGHT_STAGES and leaves the other artifacts as the last full
+cycle built them.
 
     docker compose -f docker-compose.prod.yml run --rm lake-ingest
+    docker compose -f docker-compose.prod.yml run --rm lake-ingest --light
 """
 
+import argparse
 import json
 import os
 import pathlib
@@ -26,6 +30,21 @@ def _utc(ts: float) -> str:
 
 
 _METRICS = "ingest_metrics.jsonl"
+_STATE = "change_state.json"
+
+# What a light cycle runs, after the extract and the parquet build every cycle
+# does. Every other stage is daily work and only runs in a full cycle.
+LIGHT_STAGES = frozenset(
+    {
+        "leaderboard_summary",
+        "community_payload",
+        "stats_core",
+        "profiles",
+        "player_stats",
+        "user_winrates",
+        "competitive_store",
+    }
+)
 
 
 def _append_metric(record: dict) -> None:
@@ -67,7 +86,7 @@ def _last_metric() -> dict | None:
     return None
 
 
-def mark_cycle_started(generation_id: str, t0: float) -> None:
+def mark_cycle_started(generation_id: str, t0: float, cycle: str = "full") -> None:
     """Append a start record, and first close out a previous cycle that
     started but never wrote a completion, failure, or skip record. The
     kernel's OOM killer, a host restart, and a crash outside the guarded
@@ -78,6 +97,7 @@ def mark_cycle_started(generation_id: str, t0: float) -> None:
         _append_metric(
             {
                 "generation_id": prev.get("generation_id"),
+                "cycle": prev.get("cycle", "full"),
                 "cycle_started_at": prev.get("cycle_started_at"),
                 "failed_stage": "interrupted",
                 "error": "no completion record; the process was killed or the box restarted",
@@ -88,6 +108,7 @@ def mark_cycle_started(generation_id: str, t0: float) -> None:
     _append_metric(
         {
             "generation_id": generation_id,
+            "cycle": cycle,
             "cycle_started_at": _utc(t0),
             "started": True,
             "complete": False,
@@ -116,24 +137,56 @@ def _sidecar_digest() -> str:
     return h.hexdigest()
 
 
-def _no_source_change(rows_added: int, generation_id: str, t0: float) -> bool:
-    """True when this cycle can be skipped outright: no new runs and no
-    hidden/deleted/username mutations since the last completed cycle. The
-    heavy rebuild would reproduce the exact artifacts already serving."""
-    state_path = LAKE / "change_state.json"
-    digest = _sidecar_digest()
-    prev = None
+def _read_state() -> dict:
     try:
-        prev = json.loads(state_path.read_text()).get("sidecar_digest")
+        state = json.loads((LAKE / _STATE).read_text())
     except Exception:
-        pass
-    # Recorded every cycle (even ones that run) so the comparison is always
-    # against the last extract, not the last skip.
-    state_path.write_text(json.dumps({"sidecar_digest": digest}))
-    if rows_added or prev != digest:
+        return {}
+    return state if isinstance(state, dict) else {}
+
+
+def _write_state(state: dict) -> None:
+    tmp = LAKE / (_STATE + ".tmp")
+    tmp.write_text(json.dumps(state))
+    tmp.replace(LAKE / _STATE)
+
+
+def _source_mark() -> dict:
+    """What the lake was built from: the extract cursor and the sidecars."""
+    try:
+        cursor = json.loads((LAKE / "staging" / "state.json").read_text())
+    except Exception:
+        cursor = None
+    return {"cursor": cursor, "digest": _sidecar_digest()}
+
+
+def _record_success(cycle: str, mark: dict, generation_id: str) -> None:
+    state = _read_state()
+    # A full cycle covers the light stages; the reverse is not true, so the
+    # heavy stages still see runs that only light cycles have handled.
+    state["light"] = mark
+    if cycle == "full":
+        state["full"] = mark
+        state["full_ok"] = True
+        state["full_generation_id"] = generation_id
+    _write_state(state)
+
+
+def _no_source_change(
+    rows_added: int, mark: dict, generation_id: str, t0: float, cycle: str
+) -> bool:
+    """True when this cycle can be skipped outright: no new runs and no
+    hidden/deleted/username mutations since the last successful cycle that
+    ran these stages. The rebuild would reproduce the artifacts already
+    serving."""
+    state = _read_state()
+    if rows_added or state.get(cycle) != mark:
+        return False
+    if cycle == "full" and not state.get("full_ok"):
         return False
     record = {
         "generation_id": generation_id,
+        "cycle": cycle,
         "cycle_started_at": _utc(t0),
         "skipped": "no source change",
         "complete": True,
@@ -143,7 +196,12 @@ def _no_source_change(rows_added: int, generation_id: str, t0: float) -> bool:
     return True
 
 
-def main() -> None:
+def main(light: bool = False) -> None:
+    cycle = "light" if light else "full"
+
+    def _selected(name: str) -> bool:
+        return not light or name in LIGHT_STAGES
+
     # One ingest at a time: an overlapping cron start would race the shared
     # scratch DB and double the box's memory pressure. The lock lives for
     # the process; a crashed run releases it automatically.
@@ -158,8 +216,8 @@ def main() -> None:
 
     t0 = time.time()
     generation_id = time.strftime("%Y%m%dT%H%M%SZ", time.gmtime(t0))
-    print(f"generation {generation_id} starting", flush=True)
-    mark_cycle_started(generation_id, t0)
+    print(f"generation {generation_id} starting ({cycle} cycle)", flush=True)
+    mark_cycle_started(generation_id, t0, cycle)
 
     # Fresh scratch every cycle: a DuckDB file never returns freed pages to
     # the OS, so a persistent scratch keeps last cycle's high-water mark on
@@ -177,7 +235,8 @@ def main() -> None:
     try:
         extracted = extract.main() or (0, 0)
         t_extract = time.time()
-        if _no_source_change(extracted[0], generation_id, t0):
+        mark = _source_mark()
+        if _no_source_change(extracted[0], mark, generation_id, t0, cycle):
             print(
                 f"generation {generation_id} skipped: no source change since "
                 "the last cycle",
@@ -209,6 +268,7 @@ def main() -> None:
     except Exception as e:
         record = {
             "generation_id": generation_id,
+            "cycle": cycle,
             "cycle_started_at": _utc(t0),
             "failed_stage": "extract/build",
             "error": str(e)[:500],
@@ -231,6 +291,11 @@ def main() -> None:
         ts = time.time()
 
     from app.services import lake_stats
+
+    # From here a full cycle overwrites the heavy artifacts one at a time.
+    # Until it completes they are a partial set that must not be published.
+    if not light:
+        _write_state({**_read_state(), "full_ok": False})
 
     def _stage_memory(name: str, fn):
         """Run fn while a sampler tracks peak RSS, cgroup usage (what the
@@ -311,6 +376,7 @@ def main() -> None:
         # would each fail in turn and the cycle would still reach publish.
         record = {
             "generation_id": generation_id,
+            "cycle": cycle,
             "cycle_started_at": _utc(t0),
             "failed_stage": "prepare_session",
             "error": str(e)[:500],
@@ -328,6 +394,8 @@ def main() -> None:
     failed_stages: dict[str, str] = {}
 
     def _stage(name, label, fn):
+        if not _selected(name):
+            return
         try:
             out = _stage_memory(name, fn)
             print(label(out) if callable(label) else label, flush=True)
@@ -391,114 +459,123 @@ def main() -> None:
     except Exception as e:
         print(f"build session cleanup failed: {e}", flush=True)
     ts = time.time()
-    try:
-        from app.services.charts_stats import store_frame_parquet
+    if _selected("frame_parquet"):
+        try:
+            from app.services.charts_stats import store_frame_parquet
 
-        n = store_frame_parquet()
-        print(f"frame parquet stored ({n} rows)", flush=True)
-    except Exception as e:
-        print(f"frame parquet failed: {e}", flush=True)
-    _mark("frame_parquet")
+            n = store_frame_parquet()
+            print(f"frame parquet stored ({n} rows)", flush=True)
+        except Exception as e:
+            print(f"frame parquet failed: {e}", flush=True)
+        _mark("frame_parquet")
     # Profile insights: re-walk only accounts with runs newer than their
     # stored payload (skip-if-current), so each cycle refreshes just that
     # window's active uploaders — seconds per account with the winrate
     # ranking pinned. This is what keeps every profile cycle-fresh; the
     # in-worker walk is only a best-effort accelerant for the owner's view.
     profiles = None
-    try:
-        import precompute_insights
+    if _selected("profiles"):
+        try:
+            import precompute_insights
 
-        t_profiles = time.time()
-        profiles = precompute_insights.refresh_profiles()
-        print(
-            f"profiles refreshed ({profiles[0]} stored, {profiles[1]} current, "
-            f"{profiles[2]} failed) in {time.time() - t_profiles:.0f}s",
-            flush=True,
-        )
-    except Exception as e:
-        print(f"profile refresh failed: {e}", flush=True)
-    _mark("profiles")
-    try:
-        import player_elo_board
+            t_profiles = time.time()
+            profiles = precompute_insights.refresh_profiles()
+            print(
+                f"profiles refreshed ({profiles[0]} stored, {profiles[1]} current, "
+                f"{profiles[2]} failed) in {time.time() - t_profiles:.0f}s",
+                flush=True,
+            )
+        except Exception as e:
+            print(f"profile refresh failed: {e}", flush=True)
+        _mark("profiles")
+    if _selected("player_elo"):
+        try:
+            import player_elo_board
 
-        t_elo = time.time()
-        elo = player_elo_board.build()
-        print(
-            f"player elo board built ({len(elo['players'])} shown, {elo['total_rated']} rated) "
-            f"in {time.time() - t_elo:.0f}s",
-            flush=True,
-        )
-    except Exception as e:
-        print(f"player elo board failed: {e}", flush=True)
-    _mark("player_elo")
-    try:
-        import player_stats
+            t_elo = time.time()
+            elo = player_elo_board.build()
+            print(
+                f"player elo board built ({len(elo['players'])} shown, {elo['total_rated']} rated) "
+                f"in {time.time() - t_elo:.0f}s",
+                flush=True,
+            )
+        except Exception as e:
+            print(f"player elo board failed: {e}", flush=True)
+        _mark("player_elo")
+    if _selected("player_stats"):
+        try:
+            import player_stats
 
-        stats = player_stats.build()
-        print(
-            f"player stats built ({stats['users']} players, {stats['rows']} rows) "
-            f"in {stats['seconds']:.0f}s",
-            flush=True,
-        )
-    except Exception as e:
-        print(f"player stats failed: {e}", flush=True)
-    _mark("player_stats")
-    try:
-        import user_winrates
+            stats = player_stats.build()
+            print(
+                f"player stats built ({stats['users']} players, {stats['rows']} rows) "
+                f"in {stats['seconds']:.0f}s",
+                flush=True,
+            )
+        except Exception as e:
+            print(f"player stats failed: {e}", flush=True)
+        _mark("player_stats")
+    if _selected("user_winrates"):
+        try:
+            import user_winrates
 
-        rates = user_winrates.build()
-        print(
-            f"user winrates built ({rates['users']} players) "
-            f"in {rates['seconds']:.0f}s",
-            flush=True,
-        )
-    except Exception as e:
-        print(f"user winrates failed: {e}", flush=True)
-    _mark("user_winrates")
-    try:
-        import competitive_store
+            rates = user_winrates.build()
+            print(
+                f"user winrates built ({rates['users']} players) "
+                f"in {rates['seconds']:.0f}s",
+                flush=True,
+            )
+        except Exception as e:
+            print(f"user winrates failed: {e}", flush=True)
+        _mark("user_winrates")
+    if _selected("competitive_store"):
+        try:
+            import competitive_store
 
-        comp = competitive_store.build()
-        print(
-            f"competitive store built ({comp['runs']} runs, {comp['forfeits']} forfeits) "
-            f"in {comp['seconds']:.0f}s",
-            flush=True,
-        )
-    except Exception as e:
-        print(f"competitive store failed: {e}", flush=True)
-    _mark("competitive_store")
-    try:
-        import seed_profiles
+            comp = competitive_store.build()
+            print(
+                f"competitive store built ({comp['runs']} runs, {comp['forfeits']} forfeits) "
+                f"in {comp['seconds']:.0f}s",
+                flush=True,
+            )
+        except Exception as e:
+            print(f"competitive store failed: {e}", flush=True)
+        _mark("competitive_store")
+    if _selected("seed_profiles"):
+        try:
+            import seed_profiles
 
-        t_seeds = time.time()
-        seeds = seed_profiles.build()
-        print(
-            f"seed profiles built ({seeds['seeds']} seeds, {seeds['facts']} facts) in {time.time() - t_seeds:.0f}s",
-            flush=True,
-        )
-    except Exception as e:
-        print(f"seed profiles failed: {e}", flush=True)
-    _mark("seed_profiles")
-    try:
-        import seed_predict
+            t_seeds = time.time()
+            seeds = seed_profiles.build()
+            print(
+                f"seed profiles built ({seeds['seeds']} seeds, {seeds['facts']} facts) in {time.time() - t_seeds:.0f}s",
+                flush=True,
+            )
+        except Exception as e:
+            print(f"seed profiles failed: {e}", flush=True)
+        _mark("seed_profiles")
+    if _selected("seed_predict"):
+        try:
+            import seed_predict
 
-        predictions = seed_predict.build()
-        print(f"seed predictions: {predictions}", flush=True)
-    except Exception as e:
-        print(f"seed predictions failed: {e}", flush=True)
-    _mark("seed_predict")
-    try:
-        import replay_guard
+            predictions = seed_predict.build()
+            print(f"seed predictions: {predictions}", flush=True)
+        except Exception as e:
+            print(f"seed predictions failed: {e}", flush=True)
+        _mark("seed_predict")
+    if _selected("replay_guard"):
+        try:
+            import replay_guard
 
-        guard = replay_guard.run()
-        print(
-            f"replay guard: {guard['flagged']} flagged, {guard['hidden']} hidden, "
-            f"{guard['already_hidden']} already hidden",
-            flush=True,
-        )
-    except Exception as e:
-        print(f"replay guard failed: {e}", flush=True)
-    _mark("replay_guard")
+            guard = replay_guard.run()
+            print(
+                f"replay guard: {guard['flagged']} flagged, {guard['hidden']} hidden, "
+                f"{guard['already_hidden']} already hidden",
+                flush=True,
+            )
+        except Exception as e:
+            print(f"replay guard failed: {e}", flush=True)
+        _mark("replay_guard")
     # A box that publishes to R2 must never purge the edge, even if CF creds
     # leak into its env: purging before the serving box pulls would let the
     # edge re-cache stale origin data for the whole pull gap.
@@ -527,6 +604,7 @@ def main() -> None:
     published = time.time()
     manifest: dict = {
         "generation_id": generation_id,
+        "cycle": cycle,
         "cycle_started_at": _utc(t0),
         "source_watermark": None,
         "rows_added": extracted[0],
@@ -548,6 +626,9 @@ def main() -> None:
     except Exception:
         pass
     required = ("community_payload.json", "entity_store.json", "frame.parquet")
+    # A light cycle rebuilds only the payload; the daily artifacts have to
+    # exist, at whatever age the last full cycle left them.
+    rebuilt = ("community_payload.json",) if light else required
     mtimes: dict[str, float] = {}
     for name in required + ("community_cube.json.gz",):
         try:
@@ -562,13 +643,22 @@ def main() -> None:
     # Numeric comparison: the ISO strings are second-truncated, so an old
     # artifact written earlier in the cycle's start second could pass.
     manifest["complete"] = (
-        all(mtimes.get(n, 0.0) >= t0 for n in required) and not failed_stages
+        all(mtimes.get(n, 0.0) >= t0 for n in rebuilt)
+        and all(n in mtimes for n in required)
+        and not failed_stages
     )
+    state = _read_state()
+    heavy_ok = bool(state.get("full_ok")) if light else manifest["complete"]
+    manifest["full_generation_id"] = (
+        state.get("full_generation_id") if light else generation_id
+    )
+    manifest["last_full_complete"] = heavy_ok
     _append_metric(manifest)
     if manifest["complete"]:
         tmp = LAKE / "generation.json.tmp"
         tmp.write_text(json.dumps(manifest, indent=1))
         tmp.replace(LAKE / "generation.json")
+        _record_success(cycle, mark, generation_id)
         print(f"generation {generation_id} published", flush=True)
         # A failed publish doesn't void the local cycle; the puller's age
         # warning is the staleness alarm.
@@ -578,15 +668,21 @@ def main() -> None:
             try:
                 import publish_lake
 
-                publish_lake.publish()
+                publish_lake.publish(
+                    carry=frozenset() if heavy_ok else publish_lake.HEAVY_FILES
+                )
             except Exception as e:
                 print(f"lake publish failed: {e}", flush=True)
         _archive_runs()
-        _runs_export()
-        _run_vectors()
+        if not light:
+            _runs_export()
+            _run_vectors()
         print("ingest complete", flush=True)
     else:
-        reasons = [f"stale {n}" for n in required if mtimes.get(n, 0.0) < t0]
+        reasons = [f"stale {n}" for n in rebuilt if mtimes.get(n, 0.0) < t0]
+        reasons += [
+            f"missing {n}" for n in required if n not in mtimes and n not in rebuilt
+        ]
         reasons += [f"{n} failed: {err}" for n, err in failed_stages.items()]
         print(
             f"generation {generation_id} INCOMPLETE ({'; '.join(reasons)}); "
@@ -672,5 +768,15 @@ def _run_vectors() -> None:
         )
 
 
+def cli(argv: list[str] | None = None) -> None:
+    parser = argparse.ArgumentParser(description="run one lake ingest cycle")
+    parser.add_argument(
+        "--light",
+        action="store_true",
+        help="run only the frequent stages; keep the daily artifacts",
+    )
+    main(light=parser.parse_args(argv).light)
+
+
 if __name__ == "__main__":
-    main()
+    cli()

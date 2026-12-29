@@ -43,7 +43,9 @@ _RUNS_DIR = _DATA_DIR / "runs"
 # scanning Mongo for 15 minutes per boot (the scan wedged under any
 # concurrent load and took the chart pages down repeatedly on 2026-08-25/26).
 _FRAME_PARQUET = Path(os.environ.get("LAKE_DIR", "/lake")) / "frame.parquet"
-_FRAME_PARQUET_MAX_AGE = 24 * 3600
+# The full ingest cycle that writes the frame runs daily; this rides out one
+# missed run before serving falls back to scanning the database.
+_FRAME_PARQUET_MAX_AGE = 50 * 3600
 _FRAME_COLS = (
     "character VARCHAR, win TINYINT, ascension INT, game_mode VARCHAR,"
     " player_count INT, run_time BIGINT, floors_reached INT, deck_size INT,"

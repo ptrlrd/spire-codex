@@ -359,6 +359,8 @@ def test_cheap_stages_run_before_the_long_ones():
     src = (
         pathlib.Path(__file__).resolve().parents[2] / "lab" / "ingest.py"
     ).read_text()
+    # The stage calls, not the LIGHT_STAGES set above them, give the run order.
+    src = src[src.index("def _stage(") :]
     order = [
         src.index(f'"{name}",')
         for name in (

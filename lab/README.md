@@ -13,40 +13,80 @@ lands in `./lake/` (gitignored, local to the box).
 
 ## The ingest cycle
 
-`ingest.py` is the nightly job: incremental extract, rebuild the parquet lake,
-then run every stage in order and publish. On the box:
+`ingest.py` is the cycle: incremental extract, rebuild the parquet lake, run
+the stages in order and publish. It comes in two sizes. A full cycle runs every
+stage and is meant to run once a day; a light cycle runs only the stages marked
+light below and is meant to run every 6 hours in between. On the box:
 
 ```
 docker compose -f docker-compose.prod.yml run --rm lake-ingest
+docker compose -f docker-compose.prod.yml run --rm lake-ingest --light
 ```
+
+The suggested cron lines are above the `lake-ingest` service in
+`docker-compose.prod.yml`.
 
 (`lake-ingest` is the `ops` profile service in `docker-compose.prod.yml`; its
 entrypoint is `python /lab/ingest.py`.)
 
-Stages, from `run_stage.py`:
+Stages, named as in `run_stage.py` (the cycle's metrics call `payload`
+`community_payload`, `history` `metric_history` and `frame` `frame_parquet`):
 
-| Stage | What it builds |
-|---|---|
-| `payload` | The community-stats payload and cube (`lake_stats.build_and_store_payload`) |
-| `entity_store` | Per-entity run stats store (`build_entity_store`) |
-| `encounter_store` | Encounter stats store (`build_encounter_store`) |
-| `entity_cube` | The entity cube the `/stats` metrics tables fold per bracket (`build_entity_cube`) |
-| `deep_tables` | Per-combo deep item tables for the materialized stats docs (`build_deep_tables`) |
-| `charts_blob` | The charts blob (`charts_blob_lake.build_charts_blob`) |
-| `stats_core` | Refreshes the Mongo `stats_summary` docs from the lake (`refresh_stats_core`) |
-| `leaderboard_summary` | `leaderboard.parquet` (every winning run, one row per seat with its co-op party) and the hot boards cut from it (`runs_db_mongo.refresh_leaderboard_summary`) |
-| `frame` | The charts frame as parquet (`charts_stats.store_frame_parquet`) |
-| `history` | Daily Codex Score + Elo history per entity (`archive_entity_metric_history_from_lake`) |
-| `profiles` | Profile insights for every linked account (`precompute_insights.py`) |
-| `replay_guard` | Save-reload detection over replays (`replay_guard.py`) |
-| `player_elo` | Nightly player Elo board (`player_elo_board.py`) |
-| `player_stats` | Per-player stats tables for the profile (`player_stats.py`) |
+| Stage | Cycle | What it builds |
+|---|---|---|
+| `payload` | light | The community-stats payload and cube (`lake_stats.build_and_store_payload`) |
+| `entity_store` | full | Per-entity run stats store (`build_entity_store`) |
+| `encounter_store` | full | Encounter stats store (`build_encounter_store`) |
+| `entity_cube` | full | The entity cube the `/stats` metrics tables fold per bracket (`build_entity_cube`) |
+| `deep_tables` | full | Per-combo deep item tables for the materialized stats docs (`build_deep_tables`) |
+| `charts_blob` | full | The charts blob (`charts_blob_lake.build_charts_blob`) |
+| `stats_core` | light | Refreshes the Mongo `stats_summary` docs from the lake (`refresh_stats_core`) |
+| `leaderboard_summary` | light | `leaderboard.parquet` (every winning run, one row per seat with its co-op party) and the hot boards cut from it (`runs_db_mongo.refresh_leaderboard_summary`) |
+| `frame` | full | The charts frame as parquet (`charts_stats.store_frame_parquet`) |
+| `history` | full | Daily Codex Score + Elo history per entity (`archive_entity_metric_history_from_lake`) |
+| `profiles` | light | Profile insights for every linked account (`precompute_insights.py`) |
+| `replay_guard` | full | Save-reload detection over replays (`replay_guard.py`) |
+| `player_elo` | full | Daily player Elo board (`player_elo_board.py`) |
+| `player_stats` | light | Per-player stats tables for the profile (`player_stats.py`) |
+| `user_winrates` | light | Per-username win rates for the run list and leaderboard filters (`user_winrates.py`) |
+| `competitive_store` | light | The competitive pool folded per bracket (`competitive_store.py`) |
+
+The cycle also builds the seed profiles and predictions (`seed_profiles.py`,
+`seed_predict.py`), and the daily run export and run vectors, in full cycles
+only. The R2 run archive and the edge purge happen in both.
 
 The table lists what each stage builds, not the order. The cycle runs
 `leaderboard_summary` first (it only needs the parquet tables) and
 `stats_core` right after `deep_tables`, so the ladders and the headline
 totals are fresh before the hours of `charts_blob` work. Both count as store
 stages: if either fails, the generation is not published.
+
+### What a light cycle publishes
+
+A light cycle advances `generation.json` when the community payload was
+rebuilt, no store stage failed, and the daily entity store and frame exist. The
+manifest and each `ingest_metrics.jsonl` record carry `cycle` (`full` or
+`light`); the manifest also has `full_generation_id` (the last complete full
+cycle) and `last_full_complete`. The daily artifacts keep serving as that full
+cycle left them. If a full cycle failed after it started on the stages, some of
+them are new and some old on disk, so light cycles publish to R2 with the daily
+files copied from the previous published generation until a full cycle
+completes.
+
+A light cycle that succeeds also makes `/health`'s `latest_attempt` and
+`spire_codex_lake_last_attempt_complete` good again, so watch the daily run on
+its own: `/health` has `last_full_cycle` (read from `ingest_metrics.jsonl`) and
+`/metrics` has `spire_codex_lake_last_full_success_timestamp_seconds` and
+`spire_codex_lake_last_full_attempt_complete`. On a serving box that pulls from
+R2 these move when the next published generation arrives.
+
+With `LAKE_DEEP_TABLES=on`, a light cycle's `stats_core` merges the
+`deep_tables.json` the last full cycle built into the `stats_summary` docs, so
+those item counts can be up to a day behind the totals beside them.
+
+`change_state.json` records what each size of cycle last built. A cycle is
+skipped only when nothing changed since the last one that ran the same stages,
+so runs handled by light cycles still reach the next full one.
 
 Any leaderboard filter the page can send (party size, game mode, character,
 A10, the win rate tiers, game version, any page) is a slice of
@@ -63,7 +103,7 @@ docker compose -f docker-compose.prod.yml run -d --rm --entrypoint python lake-i
 
 - `extract.py`: every run from Mongo into gzipped JSONL pages in `/lake/staging`
 - `build_lake.py`, `build.sql`, `build_page.sql`, `floor_tables.sql`: staging pages into the parquet lake, parsing only what changed
-- `ingest.py`, `run_stage.py`: the nightly cycle and the single-stage runner
+- `ingest.py`, `run_stage.py`: the full and light cycles and the single-stage runner
 - `publish_lake.py`, `pull_lake.py`: upload the serve artifacts to R2 after a cycle; pull the newest generation into `/lake` on the serving box
 - `archive_runs.py`: keep every run in R2 under `archive/` at the end of each cycle (final staging pages, the deleted-run list, the hidden/owner sidecars, and a weekly dump of the other Mongo collections). `--backfill-deletions` once notes every archived run already gone from Mongo
 - `restore_runs.py`: rebuild from that archive: `download`, then `meta` (users and the other collections, into empty collections only), then `runs` (replays each run through the normal submit, last copy wins, deleted runs left out)
@@ -264,7 +304,7 @@ report only), or by hand:
 ```
 docker compose -f docker-compose.prod.yml run --rm --entrypoint python lake-ingest /lab/replay_guard.py --dry-run
 ```
-## Nightly player Elo board
+## Daily player Elo board
 
 `player_elo_board.py` rates every linked account the way the admin board and
 profiles do (solo A10 standard runs on the official cast) and writes the top

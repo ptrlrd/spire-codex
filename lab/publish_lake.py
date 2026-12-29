@@ -38,6 +38,25 @@ SERVE_FILES = (
     "seed_profiles_meta.json",
 )
 
+# Serve files only a full cycle rebuilds. After a full cycle fails these are a
+# partial set on disk, so a light cycle ships the last published copies instead.
+HEAVY_FILES = frozenset(
+    {
+        "entity_store.json",
+        "entity_cube.json.gz",
+        "encounter_store.json",
+        "upgrade_store.json",
+        "charts_blob.json.gz",
+        "frame.parquet",
+        "player_elo.json",
+        "seed_facts.parquet",
+        "seed_profiles.parquet",
+        "seed_facts_predicted.parquet",
+        "seed_profiles_predicted.parquet",
+        "seed_profiles_meta.json",
+    }
+)
+
 KEEP_GENERATIONS = 2
 
 
@@ -88,15 +107,41 @@ def _prune(client, bucket: str, keep: set[str]) -> int:
     return len(doomed)
 
 
-def publish() -> dict:
+def _carry_forward(client, bucket: str, gen_id: str, names) -> dict[str, dict]:
+    """Copy names from the newest published generation into gen_id, inside the
+    bucket. A name that generation never had is left out, so the puller keeps
+    whatever it already has. An unreadable latest.json raises: better no new
+    generation than one with partial files."""
+    body = client.get_object(Bucket=bucket, Key="latest.json")["Body"].read()
+    previous = json.loads(body)
+    carried: dict[str, dict] = {}
+    for name in sorted(names):
+        meta = previous["files"].get(name)
+        if meta is None:
+            continue
+        client.copy(
+            {"Bucket": bucket, "Key": f"gen/{previous['generation_id']}/{name}"},
+            bucket,
+            f"gen/{gen_id}/{name}",
+        )
+        carried[name] = meta
+        print(f"publish: {name} carried from {previous['generation_id']}", flush=True)
+    return carried
+
+
+def publish(carry: frozenset[str] = frozenset()) -> dict:
     gen = json.loads((LAKE / "generation.json").read_text())
     gen_id = gen["generation_id"]
     client = _client()
     bucket = _bucket()
 
     t0 = time.time()
-    files: dict[str, dict] = {}
+    files: dict[str, dict] = (
+        _carry_forward(client, bucket, gen_id, carry) if carry else {}
+    )
     for name in SERVE_FILES:
+        if name in carry:
+            continue
         path = LAKE / name
         if not path.exists():
             print(f"publish: {name} missing, not shipped", flush=True)
