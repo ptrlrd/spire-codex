@@ -93,6 +93,7 @@ _HIDDEN_BROWSE_KEYS = (
     "was_abandoned",
 )
 _HIDDEN_BROWSE_FIELDS = frozenset(_HIDDEN_BROWSE_KEYS)
+REPLAY_BUILD_INDEX = "replay_build_submitted"
 STEAM_BEST_WIN_INDEX = "steam_win_runtime"
 USER_PLAYED_INDEX = "user_played_submitted"
 BUILD_EXPORT_INDEX = "build_submitted_id"
@@ -3947,6 +3948,21 @@ def _background_index_specs() -> list[tuple[list, dict]]:
         (
             [(field, ASCENDING) for field in LAKE_SCALARS_KEYS],
             {"name": LAKE_SCALARS_INDEX},
+        ),
+        # The replay list filtered by build (/api/replays?build_id=). Without
+        # it Mongo reads every replay run, or every run of the build, to test
+        # the other field, and the count and page time out. has_replay leads
+        # the keys so the count is answered from the index alone.
+        (
+            [
+                ("has_replay", ASCENDING),
+                ("build_id", ASCENDING),
+                ("submitted_at", DESCENDING),
+            ],
+            {
+                "name": REPLAY_BUILD_INDEX,
+                "partialFilterExpression": {"has_replay": True},
+            },
         ),
     ]
 
