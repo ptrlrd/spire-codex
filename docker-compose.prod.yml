@@ -222,12 +222,15 @@ services:
 
 
   # Analytics-lake ingest (incremental extract + parquet + store rebuild).
-  # profiles: never started by `up -d`; host cron runs it every 6 hours:
-  #   17 */6 * * * cd /var/www/spire-codex && docker compose -f docker-compose.prod.yml run --rm lake-ingest >> /var/log/lake-ingest.log 2>&1
+  # profiles: never started by `up -d`; host cron runs it every 6 hours, a
+  # full cycle once a day and light cycles (--light) the other three times:
+  #   17 8 * * * cd /var/www/spire-codex && docker compose -f docker-compose.prod.yml run --rm lake-ingest >> /var/log/lake-ingest.log 2>&1
+  #   17 2,14,20 * * * cd /var/www/spire-codex && docker compose -f docker-compose.prod.yml run --rm lake-ingest --light >> /var/log/lake-ingest.log 2>&1
   # Overlap-safe: the ingest takes /lake/ingest.lock (flock) and exits if a
-  # prior run still holds it. Keep 6h until three consecutive cycles publish
-  # complete generations (see /lake/ingest_metrics.jsonl) and the max cycle
-  # time sits well under the interval; only then tighten the cadence.
+  # prior run still holds it. A light cycle that starts while the full one is
+  # running is simply dropped. A full cycle that finds the lock taken is lost
+  # for the day, so the light cycle before it has to finish within 6h (check
+  # total_seconds in /lake/ingest_metrics.jsonl).
   lake-ingest:
     image: ptrlrd/spire-codex-backend:latest
     profiles: ["ops"]
