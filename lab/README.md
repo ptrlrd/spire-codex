@@ -71,9 +71,18 @@ cycle) and `last_full_complete`. The daily artifacts keep serving as that full
 cycle left them. If a full cycle failed after it started on the stages, some of
 them are new and some old on disk, so light cycles publish to R2 with the daily
 files copied from the previous published generation until a full cycle
-completes. A light cycle that succeeds also makes `/health`'s
-`latest_attempt` complete again, so watch `last_full_complete` for a failing
-daily run.
+completes.
+
+A light cycle that succeeds also makes `/health`'s `latest_attempt` and
+`spire_codex_lake_last_attempt_complete` good again, so watch the daily run on
+its own: `/health` has `last_full_cycle` (read from `ingest_metrics.jsonl`) and
+`/metrics` has `spire_codex_lake_last_full_success_timestamp_seconds` and
+`spire_codex_lake_last_full_attempt_complete`. On a serving box that pulls from
+R2 these move when the next published generation arrives.
+
+With `LAKE_DEEP_TABLES=on`, a light cycle's `stats_core` merges the
+`deep_tables.json` the last full cycle built into the `stats_summary` docs, so
+those item counts can be up to a day behind the totals beside them.
 
 `change_state.json` records what each size of cycle last built. A cycle is
 skipped only when nothing changed since the last one that ran the same stages,

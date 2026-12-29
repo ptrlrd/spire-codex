@@ -120,6 +120,7 @@ from .metrics import (
     compare_views,
     read_lake_generation,
     read_lake_latest_attempt,
+    read_lake_last_full,
     refresh_lake_gauges,
     sweep_dead_worker_gauges,
 )
@@ -1110,6 +1111,7 @@ def health(request: Request):
         "data_through": data_through,
         "generation": generation,
         "latest_attempt": latest_attempt,
+        "last_full_cycle": read_lake_last_full(lake_dir),
     }
 
 
