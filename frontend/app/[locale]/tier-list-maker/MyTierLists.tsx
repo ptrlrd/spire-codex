@@ -4,6 +4,7 @@ import { useEffect, useState } from "react";
 import { Link } from "@/i18n/navigation";
 import { useT } from "@/lib/i18n";
 import { useAuth } from "@/app/contexts/AuthContext";
+import { draftKey, removeDraft } from "@/lib/tier-list-draft";
 import { deleteTierList, listMyTierLists } from "./api";
 import { ENTITY_LABEL } from "./types";
 import type { TierList } from "./types";
@@ -35,6 +36,8 @@ export default function MyTierLists() {
     setMine((m) => m.filter((x) => x.id !== id)); // optimistic — instant
     try {
       await deleteTierList(id);
+      const type = prev.find((x) => x.id === id)?.entity_type ?? "";
+      removeDraft(() => localStorage, draftKey(type, id));
     } catch {
       setMine(prev); // restore if it actually failed
     }

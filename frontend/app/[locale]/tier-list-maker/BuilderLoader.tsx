@@ -75,6 +75,12 @@ export default function BuilderLoader({
   }
 
   return (
-    <TierListBuilder entityType={type} entities={entities} initial={initial} />
+    <TierListBuilder
+      // Remount for a different list so its state and draft never carry over.
+      key={`${type}:${initial?.id ?? "new"}`}
+      entityType={type}
+      entities={entities}
+      initial={initial}
+    />
   );
 }
