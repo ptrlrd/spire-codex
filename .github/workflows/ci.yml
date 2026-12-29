@@ -146,7 +146,10 @@ jobs:
   # ── Backend checks ─────────────────────────────────────
   backend-lint:
     name: Backend lint
-    runs-on: ${{ github.event_name == 'pull_request' && 'ubuntu-latest' || 'self-hosted' }}
+    # Always GitHub-hosted, including main pushes. setup-python's prebuilt
+    # 3.12 binary fails on the self-hosted runners ("CPU ISA level is lower
+    # than required"), and these jobs need no runner-local state.
+    runs-on: ubuntu-latest
     needs: changes
     if: needs.changes.outputs.python_lint == 'true'
     defaults:
@@ -175,7 +178,8 @@ jobs:
 
   backend-tests:
     name: Backend tests
-    runs-on: ${{ github.event_name == 'pull_request' && 'ubuntu-latest' || 'self-hosted' }}
+    # Always GitHub-hosted; see backend-lint for why.
+    runs-on: ubuntu-latest
     needs: changes
     if: needs.changes.outputs.python_tests == 'true'
     defaults:
