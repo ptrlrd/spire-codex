@@ -22,6 +22,8 @@ import type {
   MapNode,
 } from "@/app/[locale]/live/live-shared";
 
+import { teammateFilter } from "./replay-coop";
+
 type Raw = Record<string, unknown>;
 
 export interface StepDetail {
@@ -181,11 +183,18 @@ export function buildScene(text: string): {
   maps: Record<number, SceneMap>;
 } {
   const lines: Raw[] = [];
+  const isTeammate = teammateFilter();
   for (const row of text.split("\n")) {
     if (!row.trim()) continue;
     try {
       const v: unknown = JSON.parse(row);
-      if (v && typeof v === "object" && !Array.isArray(v)) lines.push(v as Raw);
+      if (
+        v &&
+        typeof v === "object" &&
+        !Array.isArray(v) &&
+        !isTeammate(v as Raw)
+      )
+        lines.push(v as Raw);
     } catch {
       // a malformed line is counted by the timeline parser, not here
     }
@@ -891,6 +900,9 @@ export function buildScene(text: string): {
       case "death": {
         if (num(d.tgt_cid) === undefined && isPlayer(d.tgt)) {
           if (d.killed_by === "RUN_MANAGER") break;
+          // a co-op teammate's death, or the kills that follow a won run
+          // (v10 `cause: "run_won"`), are not the uploader dying
+          if (d.tgt_mine === false || d.cause === "run_won") break;
           dead = true;
           killer = str(d.killed_by);
           detail({ k: "death", dst: "player" });

@@ -208,6 +208,7 @@ def test_parse_sample_matches_the_solver_contract():
         and rows["combats"][0]["s_end"] == 20
     )
     kinds = {e["kind"] for e in rows["events"]}
+    kinds = {e["kind"] for e in rows["events"]}
     assert {
         "draw",
         "hp",
@@ -1162,6 +1163,7 @@ def test_real_journal_parses_to_the_reported_shapes():
         p["cost_paid"] is not None and p["cost_paid"] >= 0 for p in rows["plays"]
     )
     kinds = {e["kind"] for e in rows["events"]}
+    kinds = {e["kind"] for e in rows["events"]}
     assert {"generate", "buy", "power", "block", "rest", "potion_used"} <= kinds
 
 
@@ -1355,3 +1357,93 @@ def test_shop_line_becomes_a_shops_row_with_its_stock():
     assert shop["items"][1]["sale"] is True and shop["items"][0]["pool"] == "character"
     table = ex.to_tables(rows)["shops"]
     assert table.num_rows == 1 and table.schema.field("items").type == ex.SHOP_ITEMS
+
+
+def _coop(lines, players=2):
+    head = json.loads(lines[0])
+    head["player_count"] = players
+    return [json.dumps(head)] + lines[1:]
+
+
+def _teammate_rows(s):
+    at = {"floor": 4, "act": 1}
+    return [
+        {
+            "t": "decision",
+            "s": s,
+            "ms": s,
+            **at,
+            "decision_id": 90,
+            "decision_type": "event",
+            "source": "event",
+            "event_id": "X",
+            "mine": False,
+            "player_slot": 1,
+            "options": [{"option_index": 0, "option_id": "B"}],
+        },
+        {
+            "t": "outcome",
+            "s": s + 1,
+            "ms": s + 1,
+            **at,
+            "decision_id": 90,
+            "decision_type": "event",
+            "outcome": "chosen",
+            "option_index": 0,
+            "mine": False,
+            "player_slot": 1,
+        },
+        {
+            "t": "peer_deck",
+            "s": s + 2,
+            "ms": s + 2,
+            **at,
+            "player_slot": 1,
+            "mine": False,
+            "cards": [{"c": 900, "id": "STRIKE_DEFECT", "up": 0}],
+        },
+        {
+            "t": "peer_msg",
+            "s": s + 3,
+            "ms": s + 3,
+            **at,
+            "msg": "OptionIndexChosenMessage",
+            "sender_slot": 1,
+            "mine": False,
+        },
+    ]
+
+
+def test_coop_teammate_rows_stay_out_of_the_tables():
+    lines = _coop(_lines())
+    extra = [json.dumps(r) for r in _teammate_rows(1000)]
+    gz = _gz(lines[:-1] + extra + lines[-1:])
+    rows = ex.parse_replay(gz, _meta("r1", gz), "b1")
+    assert 90 not in {d["decision_id"] for d in rows["decisions"]}
+    assert not any(e["kind"].startswith("peer_") for e in rows["events"])
+    # the uploader's own decisions are untouched
+    assert {d["decision_id"] for d in rows["decisions"]} >= {2, 3, 4}
+
+
+def _with_mine_false_skip(lines):
+    out = []
+    for ln in lines:
+        d = json.loads(ln)
+        if d.get("t") == "outcome" and d.get("decision_id") == 3:
+            d["mine"] = False
+        out.append(json.dumps(d))
+    return out
+
+
+def test_solo_rows_with_mine_false_are_kept():
+    gz = _gz(_with_mine_false_skip(_lines()))
+    rows = ex.parse_replay(gz, _meta("r1", gz), "b1")
+    decisions = {d["decision_id"]: d for d in rows["decisions"]}
+    assert decisions[3]["outcome"] == "skip"
+
+
+def test_coop_teammate_outcome_does_not_close_the_uploaders_decision():
+    gz = _gz(_with_mine_false_skip(_coop(_lines())))
+    rows = ex.parse_replay(gz, _meta("r1", gz), "b1")
+    decisions = {d["decision_id"]: d for d in rows["decisions"]}
+    assert decisions[3]["outcome"] == "unresolved"
