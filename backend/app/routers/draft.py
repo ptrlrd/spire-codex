@@ -41,6 +41,13 @@ class DraftAdviceRequest(BaseModel):
         default_factory=list, description="Card ids currently offered in the reward."
     )
     lang: str = "eng"
+    character: str | None = Field(
+        None, description='Character being played, e.g. "IRONCLAD".'
+    )
+    ascension: int | None = Field(None, ge=0, description="Ascension of the run.")
+    act: int | None = Field(
+        None, ge=1, description="Current act, counting from 1 (3 and up share data)."
+    )
 
 
 @router.post("/draft-advice")
@@ -49,7 +56,21 @@ def draft_advice(req: DraftAdviceRequest):
     its baseline take-rate and is nudged by the lift of every held item that
     lists it (per-term clamped, naive-Bayes-style), so the result reflects what
     players who reached this state actually pick. Returns ranked cards with a
-    score, the baseline, and the held items driving each one (`reasons`)."""
+    score, the baseline, and the held items driving each one (`reasons`).
+
+    `score`, `base` and the order of `ranked` cover all runs. Each card also
+    has `run_score` and `stats` from reward screens matching `character`,
+    `ascension` (10 or below 10) and `act`; `stats.scope` names the filters
+    that had enough data. `advice.pick` is a card id, "SKIP", or null when the
+    data is too thin, and `advice.confident` says whether every offered card
+    was well sampled. Win rates are observational, not causal."""
     if not req.offered:
         return {"ranked": []}
-    return score_offer(req.deck, req.offered, req.lang)
+    return score_offer(
+        req.deck,
+        req.offered,
+        req.lang,
+        character=req.character,
+        ascension=req.ascension,
+        act=req.act,
+    )
