@@ -372,8 +372,15 @@ def _accumulate_one(
 
     # Map danger: per (act, node type), tally visits, HP% lost, and deaths. The death is
     # attributed to the run's final visited node, but only when the blob says the player
-    # actually died (abandons carry no killed_by_*).
-    died = bool(blob.get("killed_by_encounter") or blob.get("killed_by_event"))
+    # actually died. Wins carry the "NONE.NONE" sentinel, and abandons name the room the
+    # player quit in, so neither counts.
+    died = (
+        not is_win
+        and not (is_abandoned or blob.get("was_abandoned"))
+        and bool(
+            _bare(blob.get("killed_by_encounter")) or _bare(blob.get("killed_by_event"))
+        )
+    )
     last_key: tuple[int, str] | None = None
     for act_idx, act_floors in enumerate(blob.get("map_point_history") or []):
         for floor in act_floors or []:

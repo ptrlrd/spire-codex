@@ -34,7 +34,7 @@ GROUP BY 1
 
 -- Map danger raw: per (act, node type) player-visits, damage%-of-max-hp sum,
 -- and deaths attributed to the run's final visited typed location. The died
--- flag is raw truthiness like the walk's: NONE sentinels count.
+-- flag matches the walk's: losses only, abandons and NONE sentinels excluded.
 COPY (
 WITH typed AS (
   SELECT f.* FROM read_parquet('/lake/floors.parquet') f
@@ -55,7 +55,9 @@ last_floor AS (
     arg_max(t.map_point_type, t.act * 10000 + t.floor_idx) AS map_point_type
   FROM typed t
   JOIN eligible e ON t.run_hash = e.run_hash
-  WHERE coalesce(e.killed_by_encounter, '') <> '' OR coalesce(e.killed_by_event, '') <> ''
+  WHERE NOT coalesce(e.win, false) AND NOT coalesce(e.was_abandoned, false)
+    AND (coalesce(e.killed_by_encounter, 'NONE') NOT IN ('', 'NONE')
+      OR coalesce(e.killed_by_event, 'NONE') NOT IN ('', 'NONE'))
   GROUP BY 1
 ),
 deaths AS (
