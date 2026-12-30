@@ -32,21 +32,34 @@ def get_recs(item_type: str, item_id: str, lang: str = "eng"):
     return doc
 
 
+# Far past real play; a longer list or a number outside the range is a 422.
+_MAX_DECK = 500
+_MAX_OFFERED = 50
+
+
 class DraftAdviceRequest(BaseModel):
     deck: list[str] = Field(
         default_factory=list,
+        max_length=_MAX_DECK,
         description='Items already held, as "cards:ID" / "relics:ID" (bare ids default to a card).',
     )
     offered: list[str] = Field(
-        default_factory=list, description="Card ids currently offered in the reward."
+        default_factory=list,
+        max_length=_MAX_OFFERED,
+        description="Card ids currently offered in the reward.",
     )
     lang: str = "eng"
     character: str | None = Field(
         None, description='Character being played, e.g. "IRONCLAD".'
     )
-    ascension: int | None = Field(None, ge=0, description="Ascension of the run.")
+    ascension: int | None = Field(
+        None, ge=0, le=20, description="Ascension of the run (10 and up share data)."
+    )
     act: int | None = Field(
-        None, ge=1, description="Current act, counting from 1 (3 and up share data)."
+        None,
+        ge=1,
+        le=10,
+        description="Current act, counting from 1 (3 and up share data).",
     )
 
 
@@ -62,10 +75,11 @@ def draft_advice(req: DraftAdviceRequest):
     has `run_score` and `stats` from reward screens matching `character`,
     `ascension` (10 or below 10) and `act`; `stats.scope` names the filters
     that had enough data. `advice.pick` is a card id, "SKIP", or null when the
-    data is too thin, and `advice.confident` says whether every offered card
-    was well sampled. Win rates are observational, not causal."""
-    if not req.offered:
-        return {"ranked": []}
+    data is thin or unclear, and `advice.confident` says whether every offered
+    card was well sampled. Win rates are observational, not causal.
+
+    At most 500 `deck` entries and 50 `offered`, `ascension` 0-20, `act` 1-10;
+    anything over is rejected with a 422, not truncated."""
     return score_offer(
         req.deck,
         req.offered,

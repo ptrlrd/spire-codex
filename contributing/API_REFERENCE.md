@@ -121,7 +121,7 @@ Built from the nightly run composition vectors and the DuckDB lake. All take `la
 | `GET /api/runs/seed-finder/random` | GET | A random seed. `build_id`, `min_runs` |
 | `GET /api/runs/seed-finder/seed/{seed}` | GET | Everything community runs have shown for one seed. `build_id`, `party` |
 | `GET /api/draft-recs/{type}/{id}` | GET | Given a card/relic you hold, the cards players most often draft with it |
-| `POST /api/draft-advice` | POST | Rank the offered cards for the current deck. Body: `deck`, `offered`, `lang`, optional `character`, `ascension`, `act`. Cards carry `run_score` and `stats` (sample sizes, win rates, `confident`); `advice.pick` is a card id, `SKIP`, or null when data is thin |
+| `POST /api/draft-advice` | POST | Rank the offered cards for the current deck. Body: `deck`, `offered`, `lang`, optional `character`, `ascension`, `act`. Cards carry `run_score` and `stats` (sample sizes, win rates, `confident`); `advice.pick` is a card id, `SKIP`, or null when data is thin or unclear. Over 500 `deck` or 50 `offered` entries, `ascension` above 20 or `act` above 10 is a 422 |
 | `GET /api/pairings/{type}/{id}` | GET | Which cards / relics / potions show up in the same runs as this item |
 
 ### Leaderboards, players, presence

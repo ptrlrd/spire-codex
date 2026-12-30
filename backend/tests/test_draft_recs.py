@@ -131,7 +131,7 @@ def test_later_act_offers_see_cards_added_earlier(catalog):
 def test_build_splits_screens_and_ignores_shop_shelves(catalog):
     shop = _screen(8, offered=("GOOD", "WEAK", "TRAP", "A", "B"))
     out = draft_recs.compute_recs(
-        [_run(_screen(3, "GOOD"), shop, _screen(2), win=True)]
+        [_run(_screen(17, "GOOD"), shop, _screen(2), win=True)]
     )
     context = out["context"]
     assert context["screens"] == {"IRONCLAD|a10|1": [1, 0], "IRONCLAD|a10|2": [1, 1]}
@@ -162,6 +162,7 @@ def _advise(monkeypatch, cards, offered, screens=None, **kwargs):
     monkeypatch.setattr(draft_recs, "_card_meta", lambda lang: {})
     monkeypatch.setattr(draft_recs.app_cache, "get_json", lambda key: None)
     monkeypatch.setattr(draft_recs.app_cache, "set_json", lambda *a: None)
+    monkeypatch.setattr(draft_recs, "_context_local", None)
     return draft_recs.score_offer([], offered, **kwargs)
 
 
@@ -193,6 +194,7 @@ def test_popular_but_losing_card_is_not_pushed(monkeypatch):
     out = _advise(monkeypatch, cards, ["TRAP", "GOOD"])
     trap = out["ranked"][0]
     assert trap["stats"]["losing"] and trap["run_score"] == 0.6
+    assert trap["stats"]["win_delta"] < -0.15
     assert out["advice"]["pick"] == "GOOD"
 
 
@@ -225,7 +227,122 @@ def test_context_narrows_then_widens_when_thin(monkeypatch):
     ctx = {"character": "character.ironclad", "ascension": 10}
     near = _advise(monkeypatch, cards, ["GOOD"], act=1, **ctx)["ranked"][0]
     assert near["stats"]["scope"] == ["character", "ascension", "act"]
-    assert near["run_score"] == 0.8 and near["base"] == 0.3
+    # 240/300, shrunk toward the card's all-runs 345/1350.
+    assert near["run_score"] == round((240 + 30 * 345 / 1350) / 330, 4)
+    assert near["base"] == 0.3
     wide = _advise(monkeypatch, cards, ["GOOD"], act=2, **ctx)["ranked"][0]
     assert wide["stats"]["scope"] == ["character"]
     assert wide["stats"]["offers"] == 350
+
+
+def test_missing_floor_does_not_start_an_act(catalog):
+    rows = _screen(14) + _screen(None, "GOOD") + _screen(0) + _screen(15)
+    walked = list(draft_recs._walk_choices(rows))
+    assert {act for act, *_ in walked} == {1}
+    assert [r for _, f, r, _ in walked if f] == [14] * 3 + [15] * 3
+    assert {(f, r) for _, f, r, _ in walked if not f} == {(None, 0)}
+    out = draft_recs.compute_recs([_run(rows)])
+    assert out["context"]["screens"] == {"IRONCLAD|a10|1": [2, 2]}
+    assert out["base"]["pref_base"]["GOOD"] == 0.25
+
+
+def test_out_of_order_shop_row_stays_in_its_act():
+    shop = _screen(4, offered=("GOOD", "WEAK", "TRAP", "A", "B"))
+    rows = _screen(16) + shop + _screen(17) + _screen(2) + _screen(9)
+    walked = [(act, r) for act, _, r, _ in draft_recs._walk_choices(rows)]
+    assert sorted(set(walked)) == [(1, 4), (1, 16), (1, 17), (2, 19), (2, 26)]
+
+
+def test_small_drops_and_single_act_runs_never_advance():
+    for rows, acts in ((_screen(9) + _screen(3), None), (_screen(16) + _screen(3), 1)):
+        assert {a for a, *_ in draft_recs._walk_choices(rows, acts)} == {1}
+
+
+def test_lift_alone_neither_picks_nor_skips(monkeypatch):
+    stats = draft_recs._card_stats(
+        {KEY: _cell(1000, 100, 150)}, list(draft_recs._scopes("", None, None)), 3.0
+    )
+    assert stats["vs_skip"] == 0.4
+    assert stats["beats_skip"] is False and stats["skip_clear"] is False
+    assert draft_recs._advise([{"id": "GOOD", "run_score": 0.3, "stats": stats}]) == {
+        "pick": None,
+        "reason": "no_clear_choice",
+        "confident": False,
+    }
+
+
+def test_a_close_call_is_not_a_skip(monkeypatch):
+    out = _advise(monkeypatch, {"GOOD": {KEY: _cell(1000, 95, 105)}}, ["GOOD"])
+    assert out["ranked"][0]["stats"]["beats_skip"] is False
+    assert out["advice"]["reason"] == "no_clear_choice"
+
+
+def test_a_win_gap_inside_the_noise_is_not_losing(monkeypatch):
+    cards = {"GOOD": {KEY: _cell(400, 100, 50, picked_wr=0.45, passed_wr=0.5)}}
+    stats = _advise(monkeypatch, cards, ["GOOD"])["ranked"][0]["stats"]
+    assert stats["win_delta"] < -0.02 and stats["win_confident"]
+    assert stats["losing"] is False
+
+
+def test_thin_slices_are_shrunk_toward_the_card(monkeypatch):
+    cards = {
+        "GOOD": {
+            KEY: _cell(200, 200, 0, picked_wr=1.0),
+            "SILENT|a10|1": _cell(1800, 200, 900),
+        }
+    }
+    stats = _advise(monkeypatch, cards, ["GOOD"], character="IRONCLAD")
+    assert stats["ranked"][0]["stats"]["take_rate"] == round(206 / 230, 4)
+    assert stats["ranked"][0]["stats"]["picked_winrate"] < 1.0
+
+
+@pytest.mark.parametrize("configured", [True, False])
+def test_empty_answers_keep_the_advice_shape(monkeypatch, configured):
+    if configured:
+        monkeypatch.setenv("MONGO_URL", "mongodb://unused")
+        offered = []
+    else:
+        monkeypatch.delenv("MONGO_URL", raising=False)
+        offered = ["GOOD"]
+    assert draft_recs.score_offer([], offered, act=2) == {
+        "ranked": [],
+        "advice": {
+            "pick": None,
+            "reason": "no_data",
+            "confident": False,
+            "context": {"character": None, "ascension": None, "act": 2},
+            "skip": None,
+        },
+    }
+
+
+def test_the_context_doc_is_read_once_per_process(monkeypatch):
+    reads = []
+
+    class Coll:
+        def find_one(self, query):
+            reads.append(query["_id"])
+            return {"cards": {}, "screens": {}}
+
+    monkeypatch.setattr(draft_recs, "_context_local", None)
+    monkeypatch.setattr(draft_recs.app_cache, "get_json", lambda key: None)
+    monkeypatch.setattr(draft_recs.app_cache, "set_json", lambda *a: None)
+    draft_recs._context_doc(Coll())
+    draft_recs._context_doc(Coll())
+    assert reads == ["__context__"]
+
+
+def test_request_limits():
+    from pydantic import ValidationError
+
+    from app.routers.draft import DraftAdviceRequest
+
+    DraftAdviceRequest(deck=["A"] * 500, offered=["A"] * 50, ascension=20, act=10)
+    for bad in (
+        {"deck": ["A"] * 501},
+        {"offered": ["A"] * 51},
+        {"ascension": 21},
+        {"act": 11},
+    ):
+        with pytest.raises(ValidationError):
+            DraftAdviceRequest(**bad)

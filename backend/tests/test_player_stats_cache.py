@@ -604,6 +604,7 @@ def test_offer_scoring_reads_the_shared_base_from_the_cache(monkeypatch):
     )
     monkeypatch.setattr(app_cache, "delete", lambda k: store.pop(k, None))
     base_reads = []
+    monkeypatch.setattr(draft_recs, "_context_local", None)
 
     class Coll:
         def find_one(self, query):
