@@ -6,6 +6,8 @@ import {
   LANG_NAMES,
   LANG_OG_LOCALE,
 } from "./languages";
+import { agreeRussianPlurals } from "./russian-plurals";
+import { cleanTemplateVars } from "./template-vars";
 import type { Locale } from "@/i18n/routing";
 
 export const SITE_URL =
@@ -242,19 +244,89 @@ export function buildPageMetadata({
   };
 }
 
-export function stripTags(text: string): string {
-  return text
-    .replace(/\[energy:(\d+)\]/g, "$1 Energy")
-    .replace(/\[star:(\d+)\]/g, "$1 Star")
-    .replace(/\[\/?\w+(?:[=:][^\]]+)?\]/g, "")
-    .replace(/\{[^}]+\}/g, "")
+/**
+ * Stand-ins for text the game only knows at runtime, applied before the page
+ * renderer's own substitutions. The page leaves these blank or raw, which in
+ * a meta description reads as a broken sentence.
+ */
+function fillRuntimeText(text: string): string {
+  return (
+    text
+      .replace(
+        /\[(?:ApplierName|Applier\.StringValue|TargetPlayer|Card)\]/g,
+        "X",
+      )
+      // Values the parser emptied out: "[]", "{}" and an empty number span
+      // ("Increases attack damage by [blue][/blue].").
+      .replace(/\[\]|\{\}|\[blue\]\[\/blue\]/g, "X")
+      // {Var:plural(ru):one|few|many} takes its last form,
+      // {Var:choose(gender):a|b} its first.
+      .replace(
+        /\{\w+:(plural|choose)\(\w+\):([^{}]*)\}/g,
+        (_m, kind: string, forms: string) => {
+          const options = forms.split("|");
+          return kind === "plural" ? options[options.length - 1] : options[0];
+        },
+      )
+      .replace(/plural\(\w+\):/g, "")
+  );
+}
+
+// Far above any real description (under 700 characters); it bounds the cost
+// of the quadratic cases in the regexes below.
+const MAX_DESCRIPTION_INPUT = 5000;
+
+/** Drop balanced {...} groups, nested ones included, in one pass. */
+function dropBraceGroups(text: string): string {
+  const open: number[] = [];
+  const groups: [number, number][] = [];
+  for (let i = 0; i < text.length; i++) {
+    if (text[i] === "{") open.push(i);
+    else if (text[i] === "}" && open.length) {
+      const start = open.pop()!;
+      while (groups.length && groups[groups.length - 1][0] > start)
+        groups.pop();
+      groups.push([start, i]);
+    }
+  }
+  let kept = "";
+  let from = 0;
+  for (const [start, end] of groups) {
+    kept += text.slice(from, start);
+    from = end + 1;
+  }
+  return kept + text.slice(from);
+}
+
+/**
+ * Plain-text form of a game description for meta tags and JSON-LD: formatting
+ * tags are dropped and runtime values read as "X", as they do on the page.
+ * The result never holds a bracket or brace. `raw` is the entity's
+ * `description_raw`, which Russian needs for plural agreement.
+ */
+export function stripTags(text: string, raw?: string | null): string {
+  let input = text.slice(0, MAX_DESCRIPTION_INPUT);
+  if (raw && input.includes("plural(ru):"))
+    input = agreeRussianPlurals(input, raw.slice(0, MAX_DESCRIPTION_INPUT));
+  const tagless = cleanTemplateVars(fillRuntimeText(input))
+    .replace(/\[(energy|star):(\d+|X)\]/g, (_m, icon: string, count: string) =>
+      icon === "energy" ? `${count} Energy` : `${count} Star`,
+    )
+    .replace(/\[\/?\w+(?:[ =:][^[\]]*)?\]/g, "");
+  const plain = dropBraceGroups(tagless)
+    // Whatever is left belongs to markup this helper does not know.
+    .replace(/[[\]{}]/g, "")
     .replace(/\s{2,}/g, " ")
     .trim();
+  // A dropped placeholder can strand the space before a full stop or comma.
+  return /\{|\[(?!\/?[a-z]+\]|energy:|star:)/.test(input)
+    ? plain.replace(/ +(?=[.,](?:\s|$))/g, "")
+    : plain;
 }
 
 /** Strip tags and collapse all newlines into a single line for meta descriptions. */
-export function stripTagsFlat(text: string): string {
-  return stripTags(text)
+export function stripTagsFlat(text: string, raw?: string | null): string {
+  return stripTags(text, raw)
     .replace(/\n/g, " ")
     .replace(/\s{2,}/g, " ")
     .trim();

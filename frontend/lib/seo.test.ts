@@ -8,6 +8,8 @@ import {
   entityTitle,
   pageHeading,
   pageTitle,
+  stripTags,
+  stripTagsFlat,
 } from "./seo";
 
 describe("page titles", () => {
@@ -192,5 +194,180 @@ describe("entity meta descriptions", () => {
         hasDesc: "no",
       }),
     ).toMatch(/\(sts2\)\.$/);
+  });
+});
+
+describe("description text for meta tags and JSON-LD", () => {
+  it.each([
+    [
+      "Doom",
+      "At the end of the enemy turn, if [gold]this creature[/gold] has [blue][Amount][/blue] or less HP, it dies.",
+      "At the end of the enemy turn, if this creature has X or less HP, it dies.",
+    ],
+    [
+      "Doom in German",
+      "Stirbt am Ende des gegnerischen Zugs, wenn [gold]diese Kreatur[/gold] [blue][Amount][/blue] LP oder weniger hat.",
+      "Stirbt am Ende des gegnerischen Zugs, wenn diese Kreatur X LP oder weniger hat.",
+    ],
+    [
+      "Strength, whose amount the parser emptied",
+      "Increases attack damage by [blue][/blue].",
+      "Increases attack damage by X.",
+    ],
+    [
+      "Burst in Chinese",
+      "在这个回合，你打出的下[]张技能牌会被额外打出一次。",
+      "在这个回合，你打出的下X张技能牌会被额外打出一次。",
+    ],
+    [
+      "Guarded",
+      "Removed if [gold][Applier.StringValue][/gold] dies.",
+      "Removed if X dies.",
+    ],
+    [
+      "Soulbound in Japanese",
+      "[ApplierName]が[gold]ソウル[/gold]を1枚生成するたび",
+      "Xがソウルを1枚生成するたび",
+    ],
+    [
+      "Nightmare in Spanish",
+      "Añade [blue]2[/blue] copias de [gold][Card][/gold] a tu [gold]Mano[/gold].",
+      "Añade 2 copias de X a tu Mano.",
+    ],
+    [
+      "Sown",
+      "The first time you play this card each combat, gain [energy:X].",
+      "The first time you play this card each combat, gain X Energy.",
+    ],
+    [
+      "the attack intent",
+      "This enemy intends to [gold]Attack[/gold] {IsMultiplayer:everyone |}for [blue]{Damage}[/blue] damage{Repeat:plural:| [blue]{}[/blue] times}.",
+      "This enemy intends to Attack for X damage X times.",
+    ],
+    [
+      "the status intent in Russian",
+      "Выдать вам [blue]{CardCount}[/blue] {CardCount:plural(ru):Статус|Статуса|Статусов}.",
+      "Выдать вам X Статусов.",
+    ],
+    [
+      "a Russian plural marker left in card text",
+      "Вы добираете 3 plural(ru):карту.",
+      "Вы добираете 3 карту.",
+    ],
+    [
+      "a gendered line in French",
+      "{characterGender:choose(neutral):Tu viens|Vous venez} voir ma collection ?",
+      "Tu viens voir ma collection ?",
+    ],
+    [
+      "a dropped value before a full stop",
+      "golpea 2 [HitCount.PreviewValue].",
+      "golpea 2.",
+    ],
+  ])("reads as a sentence: %s", (_name, raw, plain) => {
+    expect(stripTags(raw)).toBe(plain);
+  });
+
+  it.each([
+    [
+      "Prevent the next {BufferPower, plural, one {time} other {{} times}} you would lose HP.",
+      "Prevent the next you would lose HP.",
+    ],
+    [
+      "Upgrade {IfUpgraded, select, true {ALL cards} other {a card}} in your Hand.",
+      "Upgrade in your Hand.",
+    ],
+    [
+      "An unclosed { brace and a stray ] bracket",
+      "An unclosed brace and a stray bracket",
+    ],
+    [
+      "Your aura is [rainbow freq=0.3 sat=0.8]gleaming!",
+      "Your aura is gleaming!",
+    ],
+  ])("never leaves markup behind: %s", (raw, plain) => {
+    expect(stripTags(raw)).toBe(plain);
+  });
+
+  it.each([
+    [
+      "3 карты",
+      "Вы добираете 3 plural(ru):карту.",
+      "Вы добираете {Cards:diff()} {Cards:plural(ru):карту|карты|карт}.",
+      "Вы добираете 3 карты.",
+    ],
+    [
+      "1 карту",
+      "Вы добираете [blue]1[/blue] plural(ru):карту.",
+      "Вы добираете [blue]{Cards}[/blue] {Cards:plural(ru):карту|карты|карт}.",
+      "Вы добираете 1 карту.",
+    ],
+    [
+      "11 карт",
+      "Вы добираете 11 plural(ru):карту.",
+      "{Cards:plural(ru):карту|карты|карт}",
+      "Вы добираете 11 карт.",
+    ],
+    [
+      "22 карты",
+      "Вы добираете 22 plural(ru):карту.",
+      "{Cards:plural(ru):карту|карты|карт}",
+      "Вы добираете 22 карты.",
+    ],
+    [
+      "X карт",
+      "Вы берете [blue]X[/blue] plural(ru):карту.",
+      "{Amount:plural(ru):карту|карты|карт}",
+      "Вы берете X карт.",
+    ],
+    [
+      "a word between the number and the noun",
+      "Добавляет [blue]3[/blue] [gold]улучшенных[/gold] plural(ru):заточку.",
+      "{Cards:plural(ru):заточку|заточки|заточек}",
+      "Добавляет 3 улучшенных заточки.",
+    ],
+    [
+      "the number after the word",
+      "В начале plural(ru):следующего [blue]3[/blue] plural(ru):хода.",
+      "{P:plural(ru):следующего|следующих|следующих} [blue]{P}[/blue] {P:plural(ru):хода|ходов|ходов}",
+      "В начале следующих 3 ходов.",
+    ],
+    [
+      "a form that carries an upgrade switch",
+      "Добавляет 3 plural(ru):случайную карту.",
+      "{Cards:plural(ru):случайную{IfUpgraded:show: улучшенную} карту|случайные{IfUpgraded:show: улучшенные} карты|случайных{IfUpgraded:show: улучшенных} карт}.",
+      "Добавляет 3 случайные карты.",
+    ],
+    [
+      "a form that repeats the number",
+      "Даст [blue]3[/blue] plural(ru):случайную реликвию.",
+      "{Repeat:plural(ru):случайную реликвию|[blue]{}[/blue] случайные реликвии|[blue]{}[/blue] случайных реликвий}.",
+      "Даст 3 случайные реликвии.",
+    ],
+    [
+      "another noun's number is not borrowed",
+      "Вы добираете еще [blue]2[/blue] plural(ru):карту plural(ru):в начале боя.",
+      "{Cards:plural(ru):карту|карты|карт} {Turns:plural(ru):в начале боя|в начале первых [blue]{}[/blue] ходов|в начале первых [blue]{}[/blue] ходов}.",
+      "Вы добираете еще 2 карты в начале боя.",
+    ],
+  ])("agrees Russian plurals: %s", (_name, text, raw, plain) => {
+    expect(stripTags(text, raw)).toBe(plain);
+  });
+
+  it("bounds the work on runaway input", () => {
+    const started = performance.now();
+    expect(stripTags("[".repeat(200_000))).toBe("");
+    expect(stripTags("{a:plural:|".repeat(20_000))).not.toMatch(/[{}[\]]/);
+    expect(performance.now() - started).toBeLessThan(2000);
+  });
+
+  it("leaves text without placeholders as it was", () => {
+    expect(
+      stripTags("Gain [blue]5[/blue] [gold]Block[/gold].\nDraw 1 card ."),
+    ).toBe("Gain 5 Block.\nDraw 1 card .");
+    expect(stripTags("Gain [energy:2] and [star:1].")).toBe(
+      "Gain 2 Energy and 1 Star.",
+    );
+    expect(stripTagsFlat("Line one.\nLine two !")).toBe("Line one. Line two !");
   });
 });
