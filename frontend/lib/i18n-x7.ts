@@ -1,7 +1,7 @@
 // Auto-added UI translations (batch 7): page meta descriptions captured from the pages as they rendered before the metadata helper refactor, plus ICU meta descriptions per entity kind.
 export const X7: Record<string, Record<string, string>> = {
   home_meta_description: {
-    eng: "The complete Slay the Spire 2 (sts2) database. Browse cards, relics, characters, monsters, potions, events, and powers. Filter by character, rarity, and keyword.",
+    eng: "Slay the Spire 2 (sts2) wiki and database. Browse cards, relics, characters, monsters, potions, events, and powers. Filter by character, rarity, and keyword.",
     deu: "Slay the Spire 2 (STS2) Datenbank (Deutsch), Spire Codex. Durchsuche Karten, Relikte, Charaktere, Monster, Tränke, Ereignisse und Mächte.",
     esp: "Slay the Spire 2 (STS2) Base de datos (Español (ES)), Spire Codex. Explora cartas, reliquias, personajes, monstruos, pociones, eventos y poderes.",
     fra: "Slay the Spire 2 (STS2) Base de données (Français), Spire Codex. Parcourez les cartes, reliques, personnages, monstres, potions, événements et pouvoirs.",
@@ -20,7 +20,7 @@ export const X7: Record<string, Record<string, string>> = {
     ind: "Database lengkap Slay the Spire 2 (sts2). Jelajahi kartu, pusaka, karakter, monster, ramuan, event, dan kuasa. Filter menurut karakter, kelangkaan, dan kata kunci.",
   },
   home_tagline: {
-    eng: "The complete Slay the Spire 2 (sts2) database. Browse cards, relics, characters, monsters, potions, events, and powers. Filter by character, rarity, and keyword.",
+    eng: "The complete Slay the Spire 2 (sts2) wiki and database. Browse cards, relics, characters, monsters, potions, events, and powers. Filter by character, rarity, and keyword.",
     deu: "Slay the Spire 2 (STS2) Datenbank (Deutsch), Spire Codex. Durchsuche Karten, Relikte, Charaktere, Monster, Tränke, Ereignisse und Mächte.",
     esp: "Slay the Spire 2 (STS2) Base de datos (Español (ES)), Spire Codex. Explora cartas, reliquias, personajes, monstruos, pociones, eventos y poderes.",
     fra: "Slay the Spire 2 (STS2) Base de données (Français), Spire Codex. Parcourez les cartes, reliques, personnages, monstres, potions, événements et pouvoirs.",
@@ -1274,7 +1274,7 @@ export const X7: Record<string, Record<string, string>> = {
     ind: "Terima kasih untuk komunitas Slay the Spire 2, pendukung Ko-fi, dan para kontributor yang membantu Spire Codex berkembang.",
   },
   "tier-list_meta_description": {
-    eng: "Slay the Spire 2 (sts2) tier list ranking every card, relic, and potion S through F. Codex Score from community win rates. Updated daily after every patch.",
+    eng: "Slay the Spire 2 (sts2) tier lists for cards, relics, and potions, ranked S to F by Codex Score from community win rates. Pick a list to filter.",
     deu: "Tier-Liste für Slay the Spire 2 (STS2), die jede Karte, jedes Relikt und jeden Trank von S bis F einstuft. Codex Score aus den Siegraten der Community. Täglich und nach jedem Patch aktualisiert.",
     esp: "Tier list de Slay the Spire 2 (STS2) que clasifica cada carta, reliquia y poción de S a F. Codex Score a partir de las tasas de victoria de la comunidad. Se actualiza a diario y tras cada parche.",
     fra: "Tier list de Slay the Spire 2 (STS2) classant chaque carte, relique et potion de S à F. Codex Score calculé à partir des taux de victoire de la communauté. Mise à jour chaque jour et après chaque patch.",

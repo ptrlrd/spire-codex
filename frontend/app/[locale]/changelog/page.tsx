@@ -127,8 +127,16 @@ export default async function ChangelogIndexPage({ params }: Props) {
           {locale === "eng" ? GAME_NAME : gameName(locale)} {t("Patch Notes")}
         </span>
       </h1>
-      <p className="text-sm text-[var(--text-muted)] mb-8 max-w-3xl">
+      <p className="text-sm text-[var(--text-muted)] mb-2 max-w-3xl">
         {t("patch_index_intro", { game: gameName(locale) })}
+      </p>
+      <p className="text-sm mb-8">
+        <Link
+          href="/news"
+          className="text-[var(--accent-gold)] hover:underline"
+        >
+          {t("News")} &amp; {t("Announcements")} →
+        </Link>
       </p>
 
       <div className="grid grid-cols-1 lg:grid-cols-5 gap-8">

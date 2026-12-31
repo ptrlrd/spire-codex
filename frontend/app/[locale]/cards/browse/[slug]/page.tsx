@@ -31,7 +31,7 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
     return { title: "Not Found - Slay the Spire 2 (sts2) | Spire Codex" };
   }
 
-  const title = `${entry.label} - Browse Cards - Slay the Spire 2 (sts2) | Spire Codex`;
+  const title = `All ${entry.label} List - Slay the Spire 2 | ${SITE_NAME}`;
   const description = entry.description;
 
   return {
@@ -41,13 +41,13 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
       type: "website",
       siteName: SITE_NAME,
       url: `${SITE_URL}/cards/browse/${slug}`,
-      title: `${entry.label} - Slay the Spire 2 (sts2) | Spire Codex`,
+      title,
       description,
       images: [{ url: DEFAULT_OG_IMAGE }],
     },
     twitter: {
       card: "summary_large_image",
-      title: `${entry.label} - Slay the Spire 2 (sts2) | Spire Codex`,
+      title,
       description,
     },
     alternates: { canonical: `/cards/browse/${slug}` },

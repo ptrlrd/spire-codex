@@ -3633,7 +3633,7 @@ export const UI_TRANSLATIONS: Record<string, Record<string, string>> = {
     ind: "Catatan Patch & Pengumuman",
   },
   news_meta_description: {
-    eng: "Slay the Spire 2 patch notes, dev announcements, and press coverage. Track every Mega Crit update plus external articles from PCGamesN, RPS, and more.",
+    eng: "Slay the Spire 2 news and dev announcements from Mega Crit, plus press coverage from PCGamesN, RPS, and more. Patch notes are on the changelog page.",
     deu: "Slay the Spire 2 Patchnotes, Entwickler-Ankündigungen und Presseberichte. Verfolge jedes Mega Crit-Update und externe Artikel von PCGamesN, RPS und mehr.",
     esp: "Notas del parche, anuncios de desarrolladores y cobertura de prensa de Slay the Spire 2. Sigue cada actualización de Mega Crit y artículos externos de PCGamesN, RPS y más.",
     fra: "Notes de patch, annonces des développeurs et couverture presse de Slay the Spire 2. Suivez chaque mise à jour Mega Crit et les articles externes de PCGamesN, RPS, et plus.",

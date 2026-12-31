@@ -33,14 +33,32 @@ function characterNames(characters: Character[]): string {
     .join(", ");
 }
 
+/**
+ * Character names for the `<title>`, whole names only, capped so the title
+ * stays near 75 characters. The description keeps the full list.
+ */
+const TITLE_NAMES_MAX = 28;
+function titleNames(characters: Character[]): string {
+  const names = characterNames(characters).split(", ").filter(Boolean);
+  let out = "";
+  for (const name of names) {
+    const next = out ? `${out}, ${name}` : name;
+    if (next.length > TITLE_NAMES_MAX)
+      return out ? `${out}…` : `${name.slice(0, TITLE_NAMES_MAX - 1)}…`;
+    out = next;
+  }
+  return out;
+}
+
 export async function generateMetadata({ params }: Props): Promise<Metadata> {
   const locale = localeOf((await params).locale);
   const t = await getT(locale);
   const characters = await fetchCharacters(locale);
+  const names = titleNames(characters);
   return buildPageMetadata({
     locale,
     path: "/characters",
-    title: t("Characters"),
+    title: names ? `${t("Characters")}: ${names}` : t("Characters"),
     description: t("characters_meta_description", {
       count: characters.length,
       names: characterNames(characters),

@@ -99,14 +99,10 @@ type Props = {
 export async function generateMetadata({ params }: Props): Promise<Metadata> {
   const locale = localeOf((await params).locale);
   const t = await getT(locale);
-  const latestPatch = await fetchLatestPatch();
-  const title = t("Patch Notes & Updates");
   return buildPageMetadata({
     locale,
     path: "/news",
-    title: latestPatch
-      ? `${title} (${versionLabel(latestPatch.game_version)})`
-      : title,
+    title: `${t("News")} & ${t("Announcements")}`,
     description: t("news_meta_description"),
   });
 }
@@ -133,7 +129,8 @@ export default async function NewsPage({ params, searchParams }: Props) {
     ]),
     buildCollectionPageJsonLd({
       name: `Slay the Spire 2 News`,
-      description: "Patch notes, dev updates, and community announcements.",
+      description:
+        "Dev updates, community announcements, and press coverage for Slay the Spire 2.",
       path: localePath(locale, "/news"),
       inLanguage: inLanguageOf(locale),
       items: items
@@ -147,10 +144,10 @@ export default async function NewsPage({ params, searchParams }: Props) {
       <JsonLd data={jsonLd} />
       <h1 className="text-3xl font-bold mb-2">
         <span className="text-[var(--accent-gold)]">{gameName(locale)}</span>{" "}
-        {t("Patch Notes")} &amp; {t("News")}
+        {t("News")} &amp; {t("Announcements")}
       </h1>
-      {latestPatch && (
-        <p className="text-sm mb-3">
+      <p className="text-sm mb-3 flex flex-wrap gap-x-5 gap-y-1">
+        {latestPatch && (
           <Link
             href={changelogPath(latestPatch.tag)}
             className="text-[var(--accent-gold)] hover:underline"
@@ -160,8 +157,14 @@ export default async function NewsPage({ params, searchParams }: Props) {
             })}{" "}
             →
           </Link>
-        </p>
-      )}
+        )}
+        <Link
+          href="/changelog"
+          className="text-[var(--accent-gold)] hover:underline"
+        >
+          {t("Patch Notes")} →
+        </Link>
+      </p>
       <p className="text-sm text-[var(--text-muted)] mb-6">
         Every Slay the Spire 2 (sts2) patch note, dev update, and announcement
         from Mega Crit, mirrored from Steam the moment it posts, plus press

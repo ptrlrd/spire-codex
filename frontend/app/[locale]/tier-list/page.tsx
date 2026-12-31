@@ -16,7 +16,7 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
   return buildPageMetadata({
     locale,
     path: "/tier-list",
-    title: t("Tier List - Cards, Relics & Potions Ranked"),
+    title: t("Tier Lists"),
     description: t("tier-list_meta_description"),
   });
 }
