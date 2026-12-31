@@ -166,9 +166,9 @@ export default async function NewsPage({ params, searchParams }: Props) {
         </Link>
       </p>
       <p className="text-sm text-[var(--text-muted)] mb-6">
-        Every Slay the Spire 2 (sts2) patch note, dev update, and announcement
-        from Mega Crit, mirrored from Steam the moment it posts, plus press
-        coverage from PCGamesN, RPS, and more.
+        Slay the Spire 2 (sts2) news and dev announcements from Mega Crit,
+        mirrored from Steam the moment they post, plus press coverage from
+        PCGamesN, RPS, and more. Patch notes are on the changelog page.
         {latest
           ? ` The most recent update is ${latest.title} (${formatNewsDate(latest.date, locale)}).`
           : ""}

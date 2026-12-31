@@ -18,6 +18,11 @@ describe("characterTitleList", () => {
     );
   });
 
+  it("adds no count when every name fits the budget", () => {
+    const seven = ["A", "B", "C", "D", "E", "F", "G"];
+    expect(characterTitleList(seven)).toBe("A, B, C, D, E, F, G");
+  });
+
   it("keeps whole names that fit and counts the rest beyond six", () => {
     expect(characterTitleList(EIGHT)).toBe(
       "Ironclad, Silent, Regent, Necrobinder, Defect, Fool … +2",

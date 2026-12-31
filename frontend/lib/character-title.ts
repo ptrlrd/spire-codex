@@ -18,7 +18,8 @@ export function characterTitleList(names: string[]): string {
     shown.push(name);
     length = next;
   }
-  return `${shown.join(", ")} … +${names.length - shown.length}`;
+  const rest = names.length - shown.length;
+  return rest > 0 ? `${shown.join(", ")} … +${rest}` : shown.join(", ");
 }
 
 /** `<title>` for the characters page: "<heading>: <names> | <site><suffix>". */
