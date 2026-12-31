@@ -86,7 +86,10 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
     const color = (card.color || "").replace(/^\w/, (c: string) =>
       c.toUpperCase(),
     );
-    const descFlat = stripTagsFlat(card.description || "");
+    const descFlat = stripTagsFlat(
+      card.description || "",
+      card.description_raw,
+    );
     const keywords = card.keywords?.length
       ? ` Keywords: ${card.keywords.join(", ")}.`
       : "";
@@ -162,7 +165,7 @@ export default async function Page({ params }: Props) {
     if (res.ok) {
       betaVersion = betaOnlyVersion(res);
       card = await res.json();
-      const desc = stripTags(card.description || "");
+      const desc = stripTags(card.description || "", card.description_raw);
       const detailJsonLd = buildDetailPageJsonLd({
         name: card.name,
         description:

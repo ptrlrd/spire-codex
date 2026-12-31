@@ -53,7 +53,10 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
         noIndex: true,
       });
     const potion = await res.json();
-    const desc = stripTagsFlat(potion.description || "");
+    const desc = stripTagsFlat(
+      potion.description || "",
+      potion.description_raw,
+    );
     return buildPageMetadata({
       locale,
       path,
@@ -99,7 +102,7 @@ export default async function Page({ params }: Props) {
     if (res.ok) {
       betaVersion = betaOnlyVersion(res);
       potion = await res.json();
-      const desc = stripTags(potion.description || "");
+      const desc = stripTags(potion.description || "", potion.description_raw);
       const detailJsonLd = buildDetailPageJsonLd({
         name: potion.name,
         description:

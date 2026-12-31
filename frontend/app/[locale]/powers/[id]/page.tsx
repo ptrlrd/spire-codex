@@ -45,7 +45,7 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
         noIndex: true,
       });
     const power = await res.json();
-    const desc = stripTagsFlat(power.description || "");
+    const desc = stripTagsFlat(power.description || "", power.description_raw);
     return buildPageMetadata({
       locale,
       path,
@@ -89,7 +89,7 @@ export default async function Page({ params }: Props) {
       betaVersion = betaOnlyVersion(res);
       power = await res.json();
       heading = await powerHeading(power, locale);
-      const desc = stripTags(power.description || "");
+      const desc = stripTags(power.description || "", power.description_raw);
       const detailJsonLd = buildDetailPageJsonLd({
         name: heading,
         description:

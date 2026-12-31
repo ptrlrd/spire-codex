@@ -44,7 +44,10 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
         noIndex: true,
       });
     const enchantment = await res.json();
-    const desc = stripTagsFlat(enchantment.description || "");
+    const desc = stripTagsFlat(
+      enchantment.description || "",
+      enchantment.description_raw,
+    );
     return buildPageMetadata({
       locale,
       path,
@@ -88,7 +91,10 @@ export default async function Page({ params }: Props) {
     if (res.ok) {
       betaVersion = betaOnlyVersion(res);
       enchantment = await res.json();
-      const desc = stripTags(enchantment.description || "");
+      const desc = stripTags(
+        enchantment.description || "",
+        enchantment.description_raw,
+      );
       const detailJsonLd = buildDetailPageJsonLd({
         name: enchantment.name,
         description:

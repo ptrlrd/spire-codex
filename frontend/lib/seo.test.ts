@@ -268,6 +268,99 @@ describe("description text for meta tags and JSON-LD", () => {
     expect(stripTags(raw)).toBe(plain);
   });
 
+  it.each([
+    [
+      "Prevent the next {BufferPower, plural, one {time} other {{} times}} you would lose HP.",
+      "Prevent the next you would lose HP.",
+    ],
+    [
+      "Upgrade {IfUpgraded, select, true {ALL cards} other {a card}} in your Hand.",
+      "Upgrade in your Hand.",
+    ],
+    [
+      "An unclosed { brace and a stray ] bracket",
+      "An unclosed brace and a stray bracket",
+    ],
+    [
+      "Your aura is [rainbow freq=0.3 sat=0.8]gleaming!",
+      "Your aura is gleaming!",
+    ],
+  ])("never leaves markup behind: %s", (raw, plain) => {
+    expect(stripTags(raw)).toBe(plain);
+  });
+
+  it.each([
+    [
+      "3 карты",
+      "Вы добираете 3 plural(ru):карту.",
+      "Вы добираете {Cards:diff()} {Cards:plural(ru):карту|карты|карт}.",
+      "Вы добираете 3 карты.",
+    ],
+    [
+      "1 карту",
+      "Вы добираете [blue]1[/blue] plural(ru):карту.",
+      "Вы добираете [blue]{Cards}[/blue] {Cards:plural(ru):карту|карты|карт}.",
+      "Вы добираете 1 карту.",
+    ],
+    [
+      "11 карт",
+      "Вы добираете 11 plural(ru):карту.",
+      "{Cards:plural(ru):карту|карты|карт}",
+      "Вы добираете 11 карт.",
+    ],
+    [
+      "22 карты",
+      "Вы добираете 22 plural(ru):карту.",
+      "{Cards:plural(ru):карту|карты|карт}",
+      "Вы добираете 22 карты.",
+    ],
+    [
+      "X карт",
+      "Вы берете [blue]X[/blue] plural(ru):карту.",
+      "{Amount:plural(ru):карту|карты|карт}",
+      "Вы берете X карт.",
+    ],
+    [
+      "a word between the number and the noun",
+      "Добавляет [blue]3[/blue] [gold]улучшенных[/gold] plural(ru):заточку.",
+      "{Cards:plural(ru):заточку|заточки|заточек}",
+      "Добавляет 3 улучшенных заточки.",
+    ],
+    [
+      "the number after the word",
+      "В начале plural(ru):следующего [blue]3[/blue] plural(ru):хода.",
+      "{P:plural(ru):следующего|следующих|следующих} [blue]{P}[/blue] {P:plural(ru):хода|ходов|ходов}",
+      "В начале следующих 3 ходов.",
+    ],
+    [
+      "a form that carries an upgrade switch",
+      "Добавляет 3 plural(ru):случайную карту.",
+      "{Cards:plural(ru):случайную{IfUpgraded:show: улучшенную} карту|случайные{IfUpgraded:show: улучшенные} карты|случайных{IfUpgraded:show: улучшенных} карт}.",
+      "Добавляет 3 случайные карты.",
+    ],
+    [
+      "a form that repeats the number",
+      "Даст [blue]3[/blue] plural(ru):случайную реликвию.",
+      "{Repeat:plural(ru):случайную реликвию|[blue]{}[/blue] случайные реликвии|[blue]{}[/blue] случайных реликвий}.",
+      "Даст 3 случайные реликвии.",
+    ],
+    [
+      "another noun's number is not borrowed",
+      "Вы добираете еще [blue]2[/blue] plural(ru):карту plural(ru):в начале боя.",
+      "{Cards:plural(ru):карту|карты|карт} {Turns:plural(ru):в начале боя|в начале первых [blue]{}[/blue] ходов|в начале первых [blue]{}[/blue] ходов}.",
+      "Вы добираете еще 2 карты в начале боя.",
+    ],
+  ])("agrees Russian plurals: %s", (_name, text, raw, plain) => {
+    expect(stripTags(text, raw)).toBe(plain);
+  });
+
+  it("bounds the work on runaway input", () => {
+    const started = performance.now();
+    expect(stripTags("[".repeat(200_000))).toBe("");
+    expect(stripTags("{a:plural:|".repeat(20_000))).not.toMatch(/[{}[\]]/);
+    expect(performance.now() - started).toBeLessThan(2000);
+  });
+
   it("leaves text without placeholders as it was", () => {
     expect(
       stripTags("Gain [blue]5[/blue] [gold]Block[/gold].\nDraw 1 card ."),

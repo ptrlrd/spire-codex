@@ -65,7 +65,7 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
         noIndex: true,
       });
     const relic = await res.json();
-    const desc = stripTagsFlat(relic.description || "");
+    const desc = stripTagsFlat(relic.description || "", relic.description_raw);
     return buildPageMetadata({
       locale,
       path,
@@ -114,7 +114,7 @@ export default async function Page({ params }: Props) {
     if (res.ok) {
       betaVersion = betaOnlyVersion(res);
       relic = await res.json();
-      const desc = stripTags(relic.description || "");
+      const desc = stripTags(relic.description || "", relic.description_raw);
       const detailJsonLd = buildDetailPageJsonLd({
         name: relic.name,
         description:
