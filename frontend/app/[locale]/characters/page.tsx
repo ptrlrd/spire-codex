@@ -1,7 +1,13 @@
 import type { Metadata } from "next";
 import { getT } from "@/lib/i18n-server";
-import { inLanguageOf, localeOf, localePath } from "@/lib/locale";
-import { buildPageMetadata, pageHeading } from "@/lib/seo";
+import {
+  inLanguageOf,
+  localeOf,
+  localePath,
+  nativeNameSuffix,
+} from "@/lib/locale";
+import { SITE_NAME, buildPageMetadata, pageHeading } from "@/lib/seo";
+import { characterTitle } from "@/lib/character-title";
 import type { Character } from "@/lib/api/types";
 import JsonLd from "@/app/components/JsonLd";
 import { buildCollectionPageJsonLd, buildBreadcrumbJsonLd } from "@/lib/jsonld";
@@ -27,43 +33,40 @@ async function fetchCharacters(locale: string): Promise<Character[]> {
   }
 }
 
-function characterNames(characters: Character[]): string {
-  return inCharacterOrder(characters, (c) => c.id)
-    .map((c) => c.name.replace(/^The /, ""))
-    .join(", ");
-}
-
-/**
- * Character names for the `<title>`, whole names only, capped so the title
- * stays near 75 characters. The description keeps the full list.
- */
-const TITLE_NAMES_MAX = 28;
-function titleNames(characters: Character[]): string {
-  const names = characterNames(characters).split(", ").filter(Boolean);
-  let out = "";
-  for (const name of names) {
-    const next = out ? `${out}, ${name}` : name;
-    if (next.length > TITLE_NAMES_MAX)
-      return out ? `${out}…` : `${name.slice(0, TITLE_NAMES_MAX - 1)}…`;
-    out = next;
-  }
-  return out;
+function characterNameList(characters: Character[]): string[] {
+  return inCharacterOrder(characters, (c) => c.id).map((c) =>
+    c.name.replace(/^The /, ""),
+  );
 }
 
 export async function generateMetadata({ params }: Props): Promise<Metadata> {
   const locale = localeOf((await params).locale);
   const t = await getT(locale);
   const characters = await fetchCharacters(locale);
-  const names = titleNames(characters);
-  return buildPageMetadata({
+  const names = characterNameList(characters);
+  const meta = buildPageMetadata({
     locale,
     path: "/characters",
-    title: names ? `${t("Characters")}: ${names}` : t("Characters"),
+    title: t("Characters"),
     description: t("characters_meta_description", {
       count: characters.length,
-      names: characterNames(characters),
+      names: names.join(", "),
     }),
   });
+  // Title names every live character (see lib/character-title.ts); OG and
+  // Twitter reuse it so the three never disagree.
+  const title = characterTitle(
+    pageHeading(locale, t("Characters")),
+    names,
+    SITE_NAME,
+    nativeNameSuffix(locale),
+  );
+  return {
+    ...meta,
+    title: { absolute: title },
+    openGraph: { ...meta.openGraph, title },
+    twitter: { ...meta.twitter, title },
+  };
 }
 
 export default async function CharactersPage({ params }: Props) {
