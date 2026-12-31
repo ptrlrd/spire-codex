@@ -6,6 +6,7 @@ import {
   LANG_NAMES,
   LANG_OG_LOCALE,
 } from "./languages";
+import { cleanTemplateVars } from "./template-vars";
 import type { Locale } from "@/i18n/routing";
 
 export const SITE_URL =
@@ -242,14 +243,51 @@ export function buildPageMetadata({
   };
 }
 
+/**
+ * Stand-ins for text the game only knows at runtime, applied before the page
+ * renderer's own substitutions. The page leaves these blank or raw, which in
+ * a meta description reads as a broken sentence.
+ */
+function fillRuntimeText(text: string): string {
+  return (
+    text
+      .replace(
+        /\[(?:ApplierName|Applier\.StringValue|TargetPlayer|Card)\]/g,
+        "X",
+      )
+      // Values the parser emptied out: "[]", "{}" and an empty number span
+      // ("Increases attack damage by [blue][/blue].").
+      .replace(/\[\]|\{\}|\[blue\]\[\/blue\]/g, "X")
+      // {Var:plural(ru):one|few|many} takes its last form,
+      // {Var:choose(gender):a|b} its first.
+      .replace(
+        /\{\w+:(plural|choose)\(\w+\):([^{}]*)\}/g,
+        (_m, kind: string, forms: string) => {
+          const options = forms.split("|");
+          return kind === "plural" ? options[options.length - 1] : options[0];
+        },
+      )
+      .replace(/plural\(\w+\):/g, "")
+  );
+}
+
+/**
+ * Plain-text form of a game description for meta tags and JSON-LD: formatting
+ * tags are dropped and runtime values read as "X", as they do on the page.
+ */
 export function stripTags(text: string): string {
-  return text
-    .replace(/\[energy:(\d+)\]/g, "$1 Energy")
-    .replace(/\[star:(\d+)\]/g, "$1 Star")
+  const plain = cleanTemplateVars(fillRuntimeText(text))
+    .replace(/\[(energy|star):(\d+|X)\]/g, (_m, icon: string, count: string) =>
+      icon === "energy" ? `${count} Energy` : `${count} Star`,
+    )
     .replace(/\[\/?\w+(?:[=:][^\]]+)?\]/g, "")
     .replace(/\{[^}]+\}/g, "")
     .replace(/\s{2,}/g, " ")
     .trim();
+  // A dropped placeholder can strand the space before a full stop or comma.
+  return /\{|\[(?!\/?[a-z]+\]|energy:|star:)/.test(text)
+    ? plain.replace(/ +(?=[.,](?:\s|$))/g, "")
+    : plain;
 }
 
 /** Strip tags and collapse all newlines into a single line for meta descriptions. */
