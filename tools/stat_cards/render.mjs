@@ -5,8 +5,8 @@ import { chromium } from "playwright";
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const PUBLIC = path.resolve(HERE, "../../frontend/public");
-const API = (process.env.STAT_CARDS_API || "https://spire-codex.com").replace(/\/$/, "");
-const CDN = (process.env.STAT_CARDS_CDN || "https://cdn.spire-codex.com").replace(/\/$/, "");
+export const API = (process.env.STAT_CARDS_API || "https://spire-codex.com").replace(/\/$/, "");
+export const CDN = (process.env.STAT_CARDS_CDN || "https://cdn.spire-codex.com").replace(/\/$/, "");
 const OUT = path.resolve(process.env.STAT_CARDS_OUT || path.join(HERE, "out"));
 
 const MIN_HEADLINE_RUNS = 100;
@@ -17,14 +17,17 @@ function arg(name) {
   return hit ? hit.slice(name.length + 3).trim() : "";
 }
 
-async function getJson(url) {
+export async function getJson(url) {
   const res = await fetch(url, { headers: { "User-Agent": "spire-codex-stat-cards" } });
   if (!res.ok) throw new Error(`${url} returned ${res.status}`);
   return res.json();
 }
 
 function versionKey(v) {
-  return v.replace(/^v/, "").split(/[.-]/).map((p) => (/^\d+$/.test(p) ? Number(p) : -1));
+  return v
+    .replace(/^v/, "")
+    .split(/[.-]/)
+    .map((p) => (/^\d+$/.test(p) ? Number(p) : -1));
 }
 
 function compareVersions(a, b) {
@@ -96,9 +99,12 @@ const named = (channel, version) => (channel ? `${channel} ${version}` : version
 const slug = (channel, version) => (channel ? `${channel}-${version}` : version);
 const rate = (row) => (row.runs ? (row.wins / row.runs) * 100 : 0);
 const pct = (row) => `${rate(row).toFixed(1)}%`;
-const num = (n) => n.toLocaleString("en-US");
-const esc = (s) =>
-  String(s).replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]);
+export const num = (n) => n.toLocaleString("en-US");
+export const esc = (s) =>
+  String(s).replace(
+    /[&<>"]/g,
+    (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c],
+  );
 
 function oneIn(row) {
   if (!row.wins) return `No ${row.label} wins yet`;
@@ -133,20 +139,10 @@ function cardHtml(card) {
  </div>`,
     )
     .join("");
-  const font = (name) => pathToFileURL(path.join(PUBLIC, "fonts", name)).href;
-  const logo = pathToFileURL(path.join(PUBLIC, "spire-codex-white-final.png")).href;
-  return `<!doctype html><html><head><meta charset="utf-8"><style>
-@font-face{font-family:Kreon;src:url('${font("kreon_regular.woff2")}');font-weight:400}
-@font-face{font-family:Kreon;src:url('${font("kreon_bold.woff2")}');font-weight:700}
-*{box-sizing:border-box;margin:0;padding:0}
-body{width:1080px;height:1080px;background:#0a1118;color:#e0ddd8;font-family:Kreon,serif;overflow:hidden}
-.wrap{position:relative;width:1080px;height:1080px;padding:64px 72px 52px;display:flex;flex-direction:column}
-.wrap:before{content:"";position:absolute;inset:0;background:radial-gradient(900px 520px at 85% -10%,rgba(232,184,48,.13),transparent 70%),radial-gradient(700px 500px at 0% 110%,rgba(69,207,216,.10),transparent 70%)}
-.wrap>*{position:relative}
-.brand{display:flex;align-items:center;gap:16px;font-size:30px;font-weight:700}
-.brand img{height:54px}
-.brand .tag{margin-left:auto;font-size:21px;font-weight:400;color:#bfc4ca;border:1px solid #2a4555;border-radius:999px;padding:7px 18px}
-h1{margin-top:${compact ? 34 : 44}px;font-size:${compact ? 58 : 69}px;line-height:1.04;font-weight:700;color:#e8b830;letter-spacing:-.01em}
+  return pageHtml({
+    tag: card.tag,
+    foot: card.foot,
+    css: `h1{margin-top:${compact ? 34 : 44}px;font-size:${compact ? 58 : 69}px;line-height:1.04;font-weight:700;color:#e8b830;letter-spacing:-.01em}
 .sub{margin-top:${compact ? 12 : 18}px;font-size:${compact ? 24 : 27}px;line-height:1.35;color:#bfc4ca;max-width:860px}
 .rows{margin-top:${compact ? 26 : 40}px;display:flex;flex-direction:column;gap:${compact ? 12 : 22}px}
 .row{position:relative;height:${height}px;border-radius:14px;overflow:hidden;background:#132028;border:1px solid #1e3040;display:flex;align-items:center}
@@ -160,20 +156,45 @@ h1{margin-top:${compact ? 34 : 44}px;font-size:${compact ? 58 : 69}px;line-heigh
 .meta{margin-top:${compact ? 4 : 8}px;font-size:${compact ? 19 : 23}px;color:#b1b7be}
 .bar{margin-top:${compact ? 8 : 14}px;height:${compact ? 8 : 12}px;border-radius:6px;background:#0a1118;overflow:hidden}
 .bar i{display:block;height:100%;border-radius:6px}
-.foot{margin-top:auto;padding-top:${compact ? 14 : 24}px;font-size:19.5px;line-height:1.45;color:#b1b7be;display:flex;justify-content:space-between;align-items:flex-end;gap:32px}
-.foot b{color:#e8b830;font-weight:700;font-size:23px;white-space:nowrap}
-</style></head><body><div class="wrap">
-<div class="brand"><img src="${logo}"><span>Spire Codex</span><span class="tag">${esc(card.tag)}</span></div>
-<h1>${esc(card.headline)}</h1>
+.foot{padding-top:${compact ? 14 : 24}px}`,
+    body: `<h1>${esc(card.headline)}</h1>
 <p class="sub">${esc(card.sub)}</p>
-<div class="rows">${rows}</div>
-<div class="foot"><span>${esc(card.foot)}</span><b>spire-codex.com/stats</b></div>
+<div class="rows">${rows}</div>`,
+  });
+}
+
+export function pageHtml({ tag, foot, css, body }) {
+  const font = (name) => pathToFileURL(path.join(PUBLIC, "fonts", name)).href;
+  const logo = pathToFileURL(path.join(PUBLIC, "spire-codex-white-final.png")).href;
+  return `<!doctype html><html><head><meta charset="utf-8"><style>
+@font-face{font-family:Kreon;src:url('${font("kreon_regular.woff2")}');font-weight:400}
+@font-face{font-family:Kreon;src:url('${font("kreon_bold.woff2")}');font-weight:700}
+*{box-sizing:border-box;margin:0;padding:0}
+body{width:1080px;height:1080px;background:#0a1118;color:#e0ddd8;font-family:Kreon,serif;overflow:hidden}
+.wrap{position:relative;width:1080px;height:1080px;padding:64px 72px 52px;display:flex;flex-direction:column}
+.wrap:before{content:"";position:absolute;inset:0;background:radial-gradient(900px 520px at 85% -10%,rgba(232,184,48,.13),transparent 70%),radial-gradient(700px 500px at 0% 110%,rgba(69,207,216,.10),transparent 70%)}
+.wrap>*{position:relative}
+.brand{display:flex;align-items:center;gap:16px;font-size:30px;font-weight:700}
+.brand img{height:54px}
+.brand .tag{margin-left:auto;font-size:21px;font-weight:400;color:#bfc4ca;border:1px solid #2a4555;border-radius:999px;padding:7px 18px}
+.foot{margin-top:auto;font-size:19.5px;line-height:1.45;color:#b1b7be;display:flex;justify-content:space-between;align-items:flex-end;gap:32px}
+.foot b{color:#e8b830;font-weight:700;font-size:23px;white-space:nowrap}
+${css}
+</style></head><body><div class="wrap">
+<div class="brand"><img src="${logo}"><span>Spire Codex</span><span class="tag">${esc(tag)}</span></div>
+${body}
+<div class="foot"><span>${esc(foot)}</span><b>spire-codex.com/stats</b></div>
 </div></body></html>`;
 }
 
 async function modesCard(version, channel) {
   const modes = [
-    { id: "blitz", label: "Blitz", bracket: `solo:blitz:${version}`, art: await epochArt("blitz_epoch") },
+    {
+      id: "blitz",
+      label: "Blitz",
+      bracket: `solo:blitz:${version}`,
+      art: await epochArt("blitz_epoch"),
+    },
     {
       id: "standard",
       label: "Standard",
@@ -182,7 +203,12 @@ async function modesCard(version, channel) {
       art: `${CDN}/backgrounds/main_menu_bg.webp`,
       artStyle: "background-size:290% auto;background-position:100% 22%;",
     },
-    { id: "dread", label: "Dread", bracket: `solo:dread:${version}`, art: await epochArt("dread_epoch") },
+    {
+      id: "dread",
+      label: "Dread",
+      bracket: `solo:dread:${version}`,
+      art: await epochArt("dread_epoch"),
+    },
   ];
   const rows = [];
   for (const mode of modes) {
@@ -227,7 +253,36 @@ async function charactersCard(version, channel) {
   };
 }
 
+export async function screenshot(cards) {
+  await mkdir(OUT, { recursive: true });
+  const browser = await chromium.launch();
+  const page = await browser.newPage({
+    viewport: { width: 1080, height: 1080 },
+    deviceScaleFactor: 2,
+  });
+  for (const card of cards) {
+    const htmlPath = path.join(OUT, card.file.replace(/\.png$/, ".html"));
+    await writeFile(htmlPath, card.html);
+    await page.goto(pathToFileURL(htmlPath).href, { waitUntil: "networkidle" });
+    await page.evaluate(() => document.fonts.ready);
+    await page.screenshot({ path: path.join(OUT, card.file) });
+    console.log(`wrote ${card.file}`);
+  }
+  await browser.close();
+}
+
+export async function writeStats(flat, columns, table) {
+  await writeFile(path.join(OUT, "stats.json"), JSON.stringify(flat, null, 2));
+  const cell = (v) => (/[",\n]/.test(String(v)) ? `"${String(v).replace(/"/g, '""')}"` : v);
+  const lines = flat.map((r) => columns.map((c) => cell(r[c])).join(","));
+  await writeFile(path.join(OUT, "stats.csv"), [columns.join(","), ...lines].join("\n") + "\n");
+  await writeFile(path.join(OUT, "summary.md"), `${table}\n`);
+}
+
 async function main() {
+  const set = arg("set");
+  if (set === "recap") return (await import("./recap.mjs")).renderRecap();
+  if (set) throw new Error(`unknown --set=${set}`);
   const versions = await resolveVersions();
   console.log(versions.map((v) => named(v.channel, v.version)).join(", "));
   const cards = [];
@@ -239,21 +294,7 @@ async function main() {
   }
   if (!cards.length) throw new Error("no stats found for any card");
 
-  await mkdir(OUT, { recursive: true });
-  const browser = await chromium.launch();
-  const page = await browser.newPage({
-    viewport: { width: 1080, height: 1080 },
-    deviceScaleFactor: 2,
-  });
-  for (const card of cards) {
-    const htmlPath = path.join(OUT, card.file.replace(/\.png$/, ".html"));
-    await writeFile(htmlPath, cardHtml(card));
-    await page.goto(pathToFileURL(htmlPath).href, { waitUntil: "networkidle" });
-    await page.evaluate(() => document.fonts.ready);
-    await page.screenshot({ path: path.join(OUT, card.file) });
-    console.log(`wrote ${card.file}`);
-  }
-  await browser.close();
+  await screenshot(cards.map((card) => ({ file: card.file, html: cardHtml(card) })));
 
   const flat = cards.flatMap((card) =>
     card.rows.map((row) => ({
@@ -267,18 +308,13 @@ async function main() {
       win_rate: Number(rate(row).toFixed(1)),
     })),
   );
-  await writeFile(path.join(OUT, "stats.json"), JSON.stringify(flat, null, 2));
-  const header = "card,channel,version,row,bracket,runs,wins,win_rate";
-  const lines = flat.map((r) =>
-    [r.card, r.channel, r.version, r.row, r.bracket, r.runs, r.wins, r.win_rate].join(","),
-  );
-  await writeFile(path.join(OUT, "stats.csv"), [header, ...lines].join("\n") + "\n");
   const table = [
     "| Card | Row | Wins | Runs | Win rate |",
     "|---|---|---|---|---|",
     ...flat.map((r) => `| ${r.card} | ${r.row} | ${r.wins} | ${r.runs} | ${r.win_rate}% |`),
   ].join("\n");
-  await writeFile(path.join(OUT, "summary.md"), `${table}\n`);
+  const columns = ["card", "channel", "version", "row", "bracket", "runs", "wins", "win_rate"];
+  await writeStats(flat, columns, table);
 }
 
 if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
