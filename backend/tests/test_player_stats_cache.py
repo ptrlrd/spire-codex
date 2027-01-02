@@ -604,6 +604,7 @@ def test_offer_scoring_reads_the_shared_base_from_the_cache(monkeypatch):
     )
     monkeypatch.setattr(app_cache, "delete", lambda k: store.pop(k, None))
     base_reads = []
+    monkeypatch.setattr(draft_recs, "_context_local", None)
 
     class Coll:
         def find_one(self, query):
@@ -627,9 +628,15 @@ def test_offer_scoring_reads_the_shared_base_from_the_cache(monkeypatch):
     first = draft_recs.score_offer(["cards:ANGER"], ["BASH"])
     second = draft_recs.score_offer(["cards:FLEX"], ["BASH"])
     assert first["ranked"][0]["base"] == second["ranked"][0]["base"] == 0.4
-    assert base_reads == ["__base__"]
+    assert base_reads == ["__base__", "__context__"]
     draft_recs.store_recs(
-        {"docs": [], "base": {"_id": "__base__"}, "n_runs": 0, "built_at": None}
+        {
+            "docs": [],
+            "base": {"_id": "__base__"},
+            "context": {"_id": "__context__"},
+            "n_runs": 0,
+            "built_at": None,
+        }
     )
     draft_recs.score_offer(["cards:ANGER"], ["BASH"])
-    assert base_reads == ["__base__", "__base__"]
+    assert base_reads == ["__base__", "__context__"] * 2
