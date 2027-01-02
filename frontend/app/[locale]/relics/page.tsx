@@ -1,7 +1,12 @@
 import type { Metadata } from "next";
 import { getT } from "@/lib/i18n-server";
-import { inLanguageOf, localeOf, localePath } from "@/lib/locale";
-import { buildPageMetadata, pageHeading } from "@/lib/seo";
+import {
+  inLanguageOf,
+  localeOf,
+  localePath,
+  nativeNameSuffix,
+} from "@/lib/locale";
+import { SITE_NAME, buildPageMetadata, pageHeading } from "@/lib/seo";
 import { Suspense } from "react";
 import type { Relic } from "@/lib/api/types";
 import JsonLd from "@/app/components/JsonLd";
@@ -21,12 +26,20 @@ type Props = { params: Promise<{ locale: string }> };
 export async function generateMetadata({ params }: Props): Promise<Metadata> {
   const locale = localeOf((await params).locale);
   const t = await getT(locale);
-  return buildPageMetadata({
+  const meta = buildPageMetadata({
     locale,
     path: "/relics",
     title: t("Relics"),
     description: t("relics_meta_description"),
   });
+  // Same title for the page, OG and Twitter, as the changelog page does.
+  const title = `${t("All Slay the Spire 2 Relics List")} | ${SITE_NAME}${nativeNameSuffix(locale)}`;
+  return {
+    ...meta,
+    title: { absolute: title },
+    openGraph: { ...meta.openGraph, title },
+    twitter: { ...meta.twitter, title },
+  };
 }
 
 export default async function RelicsPage({ params }: Props) {

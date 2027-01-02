@@ -1,5 +1,5 @@
 ---
-title: Dev Console God Mode
+title: Console Commands and God Mode
 description: 39 developer console commands including godmode (~1 billion (999,999,999) Strength + Buffer + Regen), instant death, and trailer mode.
 category: secrets
 order: 26
