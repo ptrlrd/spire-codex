@@ -4,6 +4,7 @@ import json
 import re
 from pathlib import Path
 
+from loc_titles import localized_title
 from parser_paths import DECOMPILED, loc_dir as _loc_dir, data_dir as _data_dir
 
 ACTS_DIR = DECOMPILED / "MegaCrit.Sts2.Core.Models.Acts"
@@ -28,7 +29,7 @@ def parse_act(filepath: Path, localization: dict) -> dict:
     class_name = filepath.stem
     act_id = class_name_to_id(class_name)
 
-    title = localization.get(f"{act_id}.title", class_name)
+    title = localized_title(localization, act_id, class_name)
 
     # Boss encounters from BossDiscoveryOrder property
     boss_list = []

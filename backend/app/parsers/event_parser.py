@@ -6,6 +6,7 @@ from pathlib import Path
 from description_resolver import resolve_description, extract_vars_from_source
 
 from orphan_filter import is_orphan
+from loc_titles import localized_title, title_map
 from parser_paths import (
     BASE,
     DECOMPILED,
@@ -93,10 +94,7 @@ def load_all_titles(loc_dir: Path) -> dict[str, str]:
             continue
         with open(loc_file, "r", encoding="utf-8") as f:
             data = json.load(f)
-        for key, value in data.items():
-            if key.endswith(".title"):
-                entity_id = key[:-6]  # Strip ".title"
-                titles[entity_id] = value
+        titles.update(title_map(data))
     return titles
 
 
@@ -882,7 +880,7 @@ def parse_single_event(
     is_ancient = is_ancient_event(content)
 
     # Localization
-    title = localization.get(f"{event_id}.title", class_name)
+    title = localized_title(localization, event_id, class_name)
 
     # Description (initial page)
     desc_raw = localization.get(f"{event_id}.pages.INITIAL.description", "")

@@ -1654,7 +1654,7 @@
   },
   {
     "id": "DINGY_DAGGER",
-    "name": "DingyDagger",
+    "name": "Dingy Dagger",
     "description": "Deal 7 damage.\nCan be upgraded any number of times.",
     "description_raw": "Deal {Damage:diff()} damage.\nCan be upgraded any number of times.",
     "cost": 0,

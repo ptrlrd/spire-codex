@@ -6,6 +6,7 @@ from pathlib import Path
 from description_resolver import resolve_description, extract_vars_from_source
 
 from orphan_filter import is_orphan
+from loc_titles import localized_title
 from parser_paths import (
     BASE,
     DECOMPILED,
@@ -54,7 +55,7 @@ def parse_single_potion(filepath: Path, localization: dict) -> dict | None:
     all_vars = extract_vars_from_source(content)
 
     # Localization
-    title = localization.get(f"{potion_id}.title", class_name)
+    title = localized_title(localization, potion_id, class_name)
     description_raw = localization.get(f"{potion_id}.description", "")
 
     # Resolve templates, keep [gold] for frontend rendering

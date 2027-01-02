@@ -4,6 +4,7 @@ import json
 import re
 from pathlib import Path
 
+from loc_titles import localized_title
 from parser_paths import (
     DECOMPILED,
     loc_dir as _loc_dir,
@@ -220,7 +221,7 @@ def parse_character(
             dialogue_color = named_match.group(1)
 
     # Localization
-    title = localization.get(f"{char_id}.title", class_name)
+    title = localized_title(localization, char_id, class_name)
     description = localization.get(f"{char_id}.description", "")
 
     # Quotes / flavor text from localization

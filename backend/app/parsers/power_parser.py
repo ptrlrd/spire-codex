@@ -6,6 +6,7 @@ from pathlib import Path
 from description_resolver import resolve_description, extract_vars_from_source
 
 from orphan_filter import is_orphan
+from loc_titles import localized_title, readable_class_name
 from parser_paths import (
     DECOMPILED,
     RAW_DIR,
@@ -203,10 +204,10 @@ def parse_single_power(filepath: Path, localization: dict) -> dict | None:
     if title is None:
         # Try full class name as ID
         full_id = class_name_to_id(class_name)
-        title = localization.get(f"{full_id}.title", class_name)
+        title = localized_title(localization, full_id, class_name)
 
     # For inherited powers with no localization title, derive a readable name
-    if parent_info and title == class_name:
+    if parent_info and title == readable_class_name(class_name):
         stat = parent_info["stat"]
         direction = "" if is_positive else " Down"
         title = f"Temporary {stat}{direction}"

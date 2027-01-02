@@ -4,6 +4,7 @@ import json
 import re
 from pathlib import Path
 
+from loc_titles import title_map
 from parser_paths import (
     DECOMPILED,
     loc_dir as _loc_dir,
@@ -152,10 +153,7 @@ def load_all_titles(loc_dir: Path) -> dict[str, str]:
             continue
         with open(loc_file, "r", encoding="utf-8") as f:
             data = json.load(f)
-        for key, value in data.items():
-            if key.endswith(".title"):
-                entity_id = key[:-6]
-                titles[entity_id] = value
+        titles.update(title_map(data))
     return titles
 
 

@@ -6,6 +6,7 @@ from pathlib import Path
 from description_resolver import resolve_description, extract_vars_from_source
 
 from orphan_filter import is_orphan
+from loc_titles import localized_title
 from parser_paths import BASE, DECOMPILED, loc_dir as _loc_dir, data_dir as _data_dir
 
 ENCHANTMENTS_DIR = DECOMPILED / "MegaCrit.Sts2.Core.Models.Enchantments"
@@ -117,7 +118,7 @@ def parse_single_enchantment(filepath: Path, localization: dict) -> dict | None:
             all_vars[var_name] = "X"
 
     # Localization
-    title = localization.get(f"{ench_id}.title", class_name)
+    title = localized_title(localization, ench_id, class_name)
     description_raw = localization.get(f"{ench_id}.description", "")
     extra_card_text_raw = localization.get(f"{ench_id}.extraCardText", "")
 

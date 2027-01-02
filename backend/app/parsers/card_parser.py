@@ -10,6 +10,7 @@ from description_resolver import (
 )
 
 from orphan_filter import is_orphan
+from loc_titles import localized_title
 from parser_paths import (
     BASE,
     DECOMPILED,
@@ -448,7 +449,7 @@ def parse_single_card(
         hit_count = all_vars.get("Repeat") or all_vars.get("HitCount") or None
 
     # Get localization
-    title = localization.get(f"{card_id}.title", class_name)
+    title = localized_title(localization, card_id, class_name)
     description = localization.get(f"{card_id}.description", "")
 
     # Note: description will be rendered with resolve_description below
